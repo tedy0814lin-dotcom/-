@@ -19,7 +19,7 @@ const WEAK_ORDER = ['A', 'B', 'C', 'D'];
 const DIAG_ACTION_NOTE = '這是策略規則（平衡含濾網，每月定期定額、名次掉出才賣、不設停損）套用在你的持股上的結果，不是個人化的買賣建議，也沒有考慮你的稅務、風險承受度與其他資產。證據：2005-10 起回測（含 2008）年化 25.1%、0050 14.8%，對 0050 的 alpha 約 +17.6%（t 3.7，但有挑選偏差，營收濾網是看過結果才追加，t 值最膨脹）；2008 年沒有比較抗跌（最大回撤 −56%，0050 −54%）；台積電領漲的年份（2019、2020、2024、2025）策略落後 0050，持有台積電的人用這套規則會賣出它，要把這點算進去；2026 前 10 個月 +79.1% 對 0050 +63.2%，仍在前瞻驗證中，不保證贏 0050。成本價不影響規則。';
 
 export function createDiagTab({ api, el }) {
-  const S = { openSec: {}, openCard: {}, cash: 0, sub: 'tw', cx: { loading: false, error: '', data: null, xchg: null, msg: '', msgBad: false, holdings: [] }, loading: false, error: '', data: null, s6: null, holdings: [], msg: '', msgBad: false, storeOk: true, openStats: false, openAct: false };
+  const S = { openSec: {}, openCard: {}, cash: 0, sub: 'tw', cx: { loading: false, error: '', data: null, xchg: null, msg: '', msgBad: false, holdings: [] }, loading: false, error: '', data: null, s6: null, holdings: [], msg: '', msgBad: false, storeOk: true, openStats: false, openAct: false, openMkt: false };
   try { const raw = localStorage.getItem(LSK); if (raw) { const r = parseHoldings(raw); if (r.list) { S.holdings = r.list; S.cash = r.cash || 0; } } } catch { /* 無痕模式或被封鎖：頁面照常運作，只是不保存 */ }
   try { const raw = localStorage.getItem(LSKC); if (raw) { const r = parseCoins(raw); if (r.list) S.cx.holdings = r.list; } } catch { /* 同上 */ }
   const saveC = () => { try { localStorage.setItem(LSKC, JSON.stringify({ v: 1, kind: 'wr_diag_crypto', holdings: S.cx.holdings })); S.storeOk = true; } catch { S.storeOk = false; } };
@@ -153,6 +153,15 @@ export function createDiagTab({ api, el }) {
     if (valid.length) lines.push(`${valid.length} 檔有旗標資料，其中弱 A ${valid.filter((r) => r.flags.A).length} 檔、強勢 ${valid.filter((r) => r.flags.S).length} 檔。`);
     return `<section class="panel"><h4>組合摘要</h4>${lines.map((x) => `<div>${x}</div>`).join('')}${sm.warns.map((x) => `<div class="dg-note warn">${esc(x)}</div>`).join('')}</section>`;
   }
+  // 大盤 45 日 EMA 濾網（只顯示，不改任何個股旗標）：資料來自快照的 mkt（lib/diagTw.js mktState）；沒有就整塊略過
+  function mktBlock(d) {
+    const m = d?.mkt; if (!m || !ok(m.ema)) return '';
+    const sinceTxt = m.since ? `自 ${esc(m.since.d)} 起（${m.hold ? '買回' : '賣出'}在 ${n0(m.since.c)}）` : '';
+    const next = m.hold ? `收盤跌破 ${n0(m.sellBelow)}（EMA 下方 3%）→ 隔日起空手` : `收盤回到 ${n0(m.buyAbove)}（EMA）之上 → 隔日起持有`;
+    return `<section class="panel"><h4>大盤狀態（45 日均線濾網）</h4><div class="dg-flags"><span class="dg-flag ${m.hold ? 'strong' : 'weak'}">${m.hold ? '持有' : '空手'}</span></div>
+      <div class="dg-note muted small">${esc(m.asof)} 加權指數收 ${n0(m.close)}，45 日 EMA ${n0(m.ema)}（${pn(m.gap * 100)}）；${sinceTxt}${sinceTxt ? '。' : ''}下一個切換點：${next}。</div>
+      <details data-k="openMkt"${S.openMkt ? ' open' : ''}><summary class="muted small">這是什麼、可不可信</summary><div class="dg-note muted small">規則：持有中，大盤收盤跌破 45 日 EMA 的 3% 就空手；空手中，收盤回到 EMA 之上才買回（用在長期核心三因子策略）。2007–2025 回測（以每日淨值計）：三因子保守年化 20.7%（無濾網 19.0%），最大回撤 −13%（無濾網 −58%），2008 年 +4%（無濾網 −48%）；平均每年切換 4.5 次、約 22% 時間空手，成本已計。限制：這組規則是從十幾種變體挑出來的（事後選），年化偏樂觀；只有 2008、2020 兩次大跌可驗證；現存股票樣本有倖存者偏誤；對 0050 的改善有限。只描述歷史統計，不構成買賣建議，也不影響上面任何個股旗標。</div></details></section>`;
+  }
   function actionBlock() {
     const a = ACTION_STATS, b = a.weakVs0050.bt, v = a.weakVs0050.val, s = a.s6u;
     return `<details class="fold" data-k="openAct" ${S.openAct ? 'open' : ''}><summary><b>三種做法的歷史統計</b><span class="muted small">換強勢股、買 0050、續抱（點開展開）</span></summary>
@@ -209,7 +218,7 @@ export function createDiagTab({ api, el }) {
     const asof = d ? `<div class="muted small">資料日期 ${esc(d.asof)}（每個交易日收盤後更新；涵蓋 ${n0(d.nOk)} 檔）${age > 5 ? `<span class="down"> ，已經 ${age} 天沒有更新，旗標可能過期</span>` : late ? `<span class="down"> ，最新交易日應為 ${exd}；若不是休市日，表示快照還沒更新，旗標是以 ${esc(d.asof)} 收盤算的</span>` : ''}</div>` : '';
     const body = rs.length ? rs.map((r) => card(r, sm.weights[r.code])).join('') : '<div class="dg-empty muted">還沒有持股。在上面輸入代號與股數就會顯示診斷。</div>';
     const tools = `<div class="dg-tools"><button type="button" class="refresh" id="dg-exp" ${rs.length ? '' : 'disabled'}>匯出備份</button><button type="button" class="refresh" id="dg-copy" ${rs.length ? '' : 'disabled'}>複製持股清單</button><label class="refresh dg-imp">匯入<input type="file" id="dg-imp" accept=".json,application/json" hidden></label>${S.storeOk ? '' : '<span class="down small">瀏覽器無法保存資料（可能是無痕模式），請用匯出備份。</span>'}</div>`;
-    el.innerHTML = head + form + asof + (d ? totalsBlock(sm.totals, '元', n0) : '') + summaryBlock(rs, sm) + (d ? compareBlock(rs) : '') + body + actionBlock() + oversoldBlock() + statsBlock() + tools;
+    el.innerHTML = head + form + asof + mktBlock(d) + (d ? totalsBlock(sm.totals, '元', n0) : '') + summaryBlock(rs, sm) + (d ? compareBlock(rs) : '') + body + actionBlock() + oversoldBlock() + statsBlock() + tools;
     bind();
   }
 

@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { get } from './_api.mjs';
-import { crossSection } from '../lib/diagTw.js';
+import { crossSection, mktState } from '../lib/diagTw.js';
 
 const OUT = process.env.OUT || 'patall-out';
 const repo = process.env.GITHUB_REPOSITORY, tok = process.env.GITHUB_TOKEN;
@@ -73,7 +73,15 @@ for (let round = 0; expectISO && round < 3 && !LIMIT; round++) {
       // [名稱, 原始收盤, 調整收盤, 200日線, 250日高, 動能, 距高點, 趨勢分數, 趨勢百分位, 旗標位元(A1 B2 C4 D8 強16), 20日均量(張), 是否在母體(ok)]
       rows[c] = [names[c] || '', q5(d.px), q5(d.c), q5(d.ma200), q5(d.hi250), q5(d.mom), q5(d.near), q5(g.tScore), q5(g.tPct), (g.A ? 1 : 0) | (g.B ? 2 : 0) | (g.C ? 4 : 0) | (g.D ? 8 : 0) | (g.S ? 16 : 0), Math.round(d.v20 || 0), g.ok ? 1 : 0];
     });
-    fs.writeFileSync(path.join(OUT, 'pp_diag.json'), JSON.stringify({ asof: asofD, n: cur.length, nOk: cs.nOk, q: cs.q, cols: ['name', 'px', 'adj', 'ma200', 'hi250', 'mom', 'near', 'tScore', 'tPct', 'flags', 'v20', 'ok'], rows }));
+    // 大盤 45 日 EMA 濾網（只顯示）：抓不到就不放 mkt，頁面自動略過這一塊
+    let mkt = null;
+    try {
+      const j = await (await fetch('https://query2.finance.yahoo.com/v8/finance/chart/%5ETWII?interval=1d&range=2y', { headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36' }, signal: AbortSignal.timeout(15000) })).json();
+      const r = j.chart?.result?.[0], q = r?.indicators?.quote?.[0];
+      mkt = mktState((r?.timestamp || []).map((t, i) => ({ d: new Date((t + 8 * 3600) * 1000).toISOString().slice(0, 10), c: q.close[i] })));
+      console.log('大盤 45 日 EMA 濾網：' + (mkt ? `${mkt.hold ? '持有' : '空手'}（收 ${mkt.close}、EMA ${Math.round(mkt.ema)}、${mkt.asof}）` : '資料不足，略過'));
+    } catch (e) { console.log('大盤 45 日 EMA 濾網：抓不到（' + (e.message || e) + '），略過'); }
+    fs.writeFileSync(path.join(OUT, 'pp_diag.json'), JSON.stringify({ asof: asofD, n: cur.length, nOk: cs.nOk, q: cs.q, mkt, cols: ['name', 'px', 'adj', 'ma200', 'hi250', 'mom', 'near', 'tScore', 'tPct', 'flags', 'v20', 'ok'], rows }));
     console.log(`持股診斷：${cur.length} 檔（母體內 ${cs.nOk}），收盤日 ${asofD}；弱A ${cs.rows.filter((g) => g.A).length}、弱B ${cs.rows.filter((g) => g.B).length}、強 ${cs.rows.filter((g) => g.S).length}`);
   } else console.log('持股診斷：母體內可算的太少（' + cs.nOk + '），這次不輸出');
 }
