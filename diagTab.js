@@ -208,7 +208,7 @@ export function createDiagTab({ api, el }) {
     const exd = ex.toISOString().slice(0, 10), late = d && d.asof < exd && age <= 5;
     const asof = d ? `<div class="muted small">資料日期 ${esc(d.asof)}（每個交易日收盤後更新；涵蓋 ${n0(d.nOk)} 檔）${age > 5 ? `<span class="down"> ，已經 ${age} 天沒有更新，旗標可能過期</span>` : late ? `<span class="down"> ，最新交易日應為 ${exd}；若不是休市日，表示快照還沒更新，旗標是以 ${esc(d.asof)} 收盤算的</span>` : ''}</div>` : '';
     const body = rs.length ? rs.map((r) => card(r, sm.weights[r.code])).join('') : '<div class="dg-empty muted">還沒有持股。在上面輸入代號與股數就會顯示診斷。</div>';
-    const tools = `<div class="dg-tools"><button type="button" class="refresh" id="dg-exp" ${rs.length ? '' : 'disabled'}>匯出備份</button><label class="refresh dg-imp">匯入<input type="file" id="dg-imp" accept=".json,application/json" hidden></label>${S.storeOk ? '' : '<span class="down small">瀏覽器無法保存資料（可能是無痕模式），請用匯出備份。</span>'}</div>`;
+    const tools = `<div class="dg-tools"><button type="button" class="refresh" id="dg-exp" ${rs.length ? '' : 'disabled'}>匯出備份</button><button type="button" class="refresh" id="dg-copy" ${rs.length ? '' : 'disabled'}>複製持股清單</button><label class="refresh dg-imp">匯入<input type="file" id="dg-imp" accept=".json,application/json" hidden></label>${S.storeOk ? '' : '<span class="down small">瀏覽器無法保存資料（可能是無痕模式），請用匯出備份。</span>'}</div>`;
     el.innerHTML = head + form + asof + (d ? totalsBlock(sm.totals, '元', n0) : '') + summaryBlock(rs, sm) + (d ? compareBlock(rs) : '') + body + actionBlock() + oversoldBlock() + statsBlock() + tools;
     bind();
   }
@@ -224,6 +224,11 @@ export function createDiagTab({ api, el }) {
       render();
     });
     el.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', (ev) => { ev.preventDefault(); ev.stopPropagation(); S.holdings = S.holdings.filter((h) => h.code !== b.dataset.del); save(); render(); }));
+    el.querySelector('#dg-copy')?.addEventListener('click', async (ev) => { // 純文字清單，方便貼給 Claude 或存檔：代號 名稱 股數 成本 現價 損益
+      const t = results().map((r) => [r.code, r.name || '', r.shares ? r.shares + '股' : '', r.cost != null ? '成本' + r.cost : '', r.px ? '現價' + px(r.px) : '', r.pnl != null ? '損益' + pc(r.pnl) : ''].filter(Boolean).join(' ')).join('\n');
+      try { await navigator.clipboard.writeText(t); ev.target.textContent = '已複製'; } catch { prompt('長按全選後複製', t); }
+      setTimeout(() => { if (ev.target.isConnected) ev.target.textContent = '複製持股清單'; }, 2000);
+    });
     el.querySelector('#dg-exp')?.addEventListener('click', () => {
       const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([exportHoldings(S.holdings, S.cash)], { type: 'application/json' }));
       a.download = `持股診斷備份-${new Date().toISOString().slice(0, 10)}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
