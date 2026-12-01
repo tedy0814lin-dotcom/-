@@ -616,3 +616,8 @@ b.up, .num.up { color: var(--up); } b.down, .num.down { color: var(--down); }
 .fg-lb { font-size: 10.5px; fill: var(--muted); }
 .fg-lb-box { fill: var(--accent); } .fg-lb-fvg { fill: #4c9aff; }
 .fg-pin circle { fill: var(--accent); } .fg-pin text { font-size: 11px; font-weight: 700; fill: var(--accent-ink); font-family: var(--font-num); }
+.fg-v { fill: none; stroke: #ffb300; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round; opacity: .9; }
+.fg-lb-v { fill: #ffb300; font-weight: 700; }
+.fg-vol { fill: var(--muted); opacity: .45; } .fg-vhot { fill: var(--accent); } .fg-vneg { fill: var(--down); opacity: .55; }
+.fg-band1 { fill: #4c9aff; fill-opacity: .16; } .fg-band2 { fill: var(--accent); fill-opacity: .14; }
+.fg-tabs { display: flex; gap: 6px; margin: 0 0 8px; flex-wrap: wrap; }
