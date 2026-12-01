@@ -591,3 +591,28 @@ b.up, .num.up { color: var(--up); } b.down, .num.down { color: var(--down); }
 .dg-sec > summary::-webkit-details-marker { display: none; }
 .dg-sec > summary b::before { content: '▸ '; color: var(--muted); }
 .dg-sec[open] > summary b::before { content: '▾ '; }
+
+/* ---------- 策略頁美化＋原理圖解 ---------- */
+.st-card { position: relative; overflow: hidden; transition: border-color .15s, background .15s, transform .15s, box-shadow .15s; }
+.st-card:hover { transform: translateY(-2px); box-shadow: 0 6px 18px rgba(0, 0, 0, .18); }
+.st-card .st-title { letter-spacing: .02em; }
+.st-card .st-stats dd { color: var(--fg); }
+.st-more > summary, .st-cmp > summary { list-style: none; position: relative; padding-left: 20px; }
+.st-more > summary::-webkit-details-marker, .st-cmp > summary::-webkit-details-marker { display: none; }
+.st-more > summary::before, .st-cmp > summary::before { content: ""; position: absolute; left: 3px; top: 50%; width: 7px; height: 7px; margin-top: -6px; border-right: 2px solid var(--accent); border-bottom: 2px solid var(--accent); transform: rotate(-45deg); transition: transform .15s; }
+.st-more[open] > summary::before, .st-cmp[open] > summary::before { transform: rotate(45deg); margin-top: -8px; }
+.st-more { border-left: 3px solid var(--accent); }
+.st-sec h4 { color: var(--fg); display: flex; align-items: center; gap: 6px; }
+.st-sec h4::before { content: ""; width: 6px; height: 6px; border-radius: 2px; background: var(--accent); flex: none; }
+.st-warn h4::before { background: var(--down); }
+.fg-wrap { margin: 4px 0 10px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r); background: var(--panel-2); }
+.fg { display: block; width: 100%; max-width: 480px; height: auto; margin: 0 auto; font-family: var(--font-body); }
+.fg-u line { stroke: var(--up); stroke-width: 1.4; } .fg-u rect { fill: var(--up); }
+.fg-d line { stroke: var(--down); stroke-width: 1.4; } .fg-d rect { fill: var(--down); }
+.fg-box { fill: var(--accent); fill-opacity: .12; stroke: var(--accent); stroke-dasharray: 4 3; }
+.fg-edge { stroke: var(--accent); stroke-opacity: .55; stroke-dasharray: 2 4; }
+.fg-fvg { fill: #4c9aff; fill-opacity: .2; stroke: #4c9aff; stroke-dasharray: 3 3; }
+.fg-stop { stroke: var(--down); stroke-dasharray: 4 3; }
+.fg-lb { font-size: 10.5px; fill: var(--muted); }
+.fg-lb-box { fill: var(--accent); } .fg-lb-fvg { fill: #4c9aff; }
+.fg-pin circle { fill: var(--accent); } .fg-pin text { font-size: 11px; font-weight: 700; fill: var(--accent-ink); font-family: var(--font-num); }

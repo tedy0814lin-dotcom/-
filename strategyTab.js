@@ -9,6 +9,7 @@ import { createEmaTab } from '/emaTab.js';
 import { createSrTab } from '/srTab.js';
 import { createAmdTab } from '/amdTab.js';
 import { watchTypeset } from '/lib/typeset.js';
+import { FIGS } from '/lib/stratFigs.js';
 
 const LS = 'wr_strat_sub';
 const CARDS = [
@@ -41,7 +42,19 @@ const CARDS = [
       { h: '提醒', li: ['2026-11-12 用 1,943 檔台股日線重測（排除 2026）：做多全部 −0.05R，「大通道」子集 +0.07～+0.12R 但區間含 0、後半段轉負；原本卡片的 +0.55R 沒有重現，已拿掉大通道加分。', '其他台股加減分（通道距離）尚未重驗；台股日線沒有穩定優勢，當看圖輔助即可。'] },
     ] },
   { id: 'amd', cat: '看圖輔助', verdict: ['no', '觀察用，回測為負'], mk: '台股', tf: '1H', side: '多空', by: '你的規則', title: 'AMD 操縱模型',
-    stats: [['台股 1H 回測（2R／24 根，扣費）', '−0.30R'], ['你肉眼標記吻合（即時 40 張）', '57%']] },
+    note: ['水平箱體累積 → 假突破掃針後收回', '確認後留下 FVG，列為觀察清單'],
+    stats: [['台股 1H 回測（2R／24 根，扣費）', '−0.30R'], ['持有到 120 根', '−0.09R'], ['你肉眼標記吻合（即時 40 張）', '57%']],
+    doc: [
+      { h: '策略原理（圖解）', fig: 'amd', li: [
+        '① 累積：價格在水平箱體來回，停損單與突破單堆在箱體上下緣。',
+        '② 操縱：刺破箱體下緣（做空版是上緣）掃掉停損，很快收回箱內，是假突破。',
+        '③ 確認：出現吞噬、IFVG，或實體 ≥ 0.8 ATR 的位移並留下 FVG（缺口），表示方向換邊。',
+        '④ 填補：價格回測 FVG，不跌破掃針低點，是教學上常見的進場位置。網站的參考價是確認棒收盤，止損放在掃針極值。',
+        '⑤ 派發：往箱體上方拉開後在高位出貨，之後回落。' ] },
+      { h: '進場規則（網站掃描條件）', li: ['累積區：掃針前 12～30 根 1H，實體 P10～P90 的區間高 0.8～4.5 ATR，首尾收盤差 ≤ 1.2 倍區間高，迴歸總漲跌 ≤ 0.5 倍區間高（水平）。', '掃針：低於下緣 0.5～4 倍區間高，5 根內收盤收回；下緣 ±0.7 ATR 內，且之前 250 根內有擺動高低點。', '確認：掃針後 5 根內第一次出現吞噬、IFVG，或位移＋FVG。', '只列「還沒派發」的標的：現價沒超過區間上緣 1 倍區間高，也沒跌破止損。', '做空是價格取負的鏡像。'] },
+      { h: '出場規則', li: ['止損＝掃針極值 −0.05 ATR，風險須在 0.3～3 ATR。', '回測用 2R 目標、最長 24 根；網站不推播、不計分，只列清單與畫圖。'] },
+      { h: '提醒', li: ['台股 1H（443 檔）回測：2R／24 根扣費每筆 −0.30R，持有到 120 根 −0.09R，沒有比隨機進場好；做多長持有的正報酬來自大盤漂移。', '順勢過濾沒有讓它賺錢。你肉眼標記的吻合率 57%（即時 40 張），是看圖輔助，不是進出場訊號。', '示意圖是教學用，不是真實行情。'] },
+    ] },
   { id: 'pk', cat: '選股參考', verdict: ['mid', '觀察用，沒贏 0050'], mk: '台股', tf: '日線', side: '做多', by: '台股選股', title: '大單推升',
     note: ['每筆平均成交股數暴增、當日大漲、站上月線', '少數大戶在買，隔天開盤買'],
     stats: [['每筆贏 0050', '+0.02%'], ['90% 區間', '−1.62～+1.55'], ['投組年化 5 槽／10 槽', '+7.8%／+24.2%'], ['勝率（810 筆）', '33%']],
@@ -142,7 +155,7 @@ export function createStrategyTab({ api, el, goto }) {
   function more() {
     const c = CARDS.find((x) => x.id === sub), box = el.querySelector('#st-more');
     if (!c || !c.doc) { box.innerHTML = ''; return; }
-    box.innerHTML = `<details class="fold st-more" ${docOpen[c.id] ? 'open' : ''}><summary><b>「${esc(c.title)}」進出場規則與原理</b><span class="muted small">（點開展開）</span></summary>${c.doc.map((s) => `<section class="st-sec${s.h === '提醒' ? ' st-warn' : ''}"><h4>${esc(s.h)}</h4><ul>${bul(s.li)}</ul></section>`).join('')}</details>`;
+    box.innerHTML = `<details class="fold st-more" ${docOpen[c.id] ? 'open' : ''}><summary><b>「${esc(c.title)}」進出場規則與原理</b><span class="muted small">（點開展開）</span></summary>${c.doc.map((s) => `<section class="st-sec${s.h === '提醒' ? ' st-warn' : ''}"><h4>${esc(s.h)}</h4>${s.fig && FIGS[s.fig] ? `<div class="fg-wrap">${FIGS[s.fig]()}</div>` : ''}<ul>${bul(s.li)}</ul></section>`).join('')}</details>`;
     box.querySelector('details').addEventListener('toggle', (e) => { docOpen[c.id] = e.currentTarget.open; });
   }
   function show() {
