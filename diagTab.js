@@ -188,7 +188,11 @@ export function createDiagTab({ api, el }) {
     if (S.error && !d) { el.innerHTML = head + form + `<div class="dg-note bad">讀不到資料：${esc(S.error)}</div><button class="refresh" id="dg-reload" type="button">重試</button>`; bind(); return; }
     const rs = d ? results() : [], sm = summarize(rs);
     const age = d ? Math.floor((Date.now() + 8 * 3600e3 - Date.parse(d.asof + 'T00:00:00Z')) / 864e5) : 0;
-    const asof = d ? `<div class="muted small">資料日期 ${esc(d.asof)}（每個交易日收盤後更新；涵蓋 ${n0(d.nOk)} 檔）${age > 5 ? `<span class="down"> ，已經 ${age} 天沒有更新，旗標可能過期</span>` : ''}</div>` : '';
+    // 預期最新交易日：台北 14:30 後算今天、之前算前一天，再跳過週末（國定假日無法判斷，所以措辭用「若不是休市日」）
+    const tp = new Date(Date.now() + 8 * 3600e3); let ex = new Date(tp.getTime() - (tp.getUTCHours() * 60 + tp.getUTCMinutes() >= 870 ? 0 : 864e5));
+    while (ex.getUTCDay() === 0 || ex.getUTCDay() === 6) ex = new Date(ex.getTime() - 864e5);
+    const exd = ex.toISOString().slice(0, 10), late = d && d.asof < exd && age <= 5;
+    const asof = d ? `<div class="muted small">資料日期 ${esc(d.asof)}（每個交易日收盤後更新；涵蓋 ${n0(d.nOk)} 檔）${age > 5 ? `<span class="down"> ，已經 ${age} 天沒有更新，旗標可能過期</span>` : late ? `<span class="down"> ，最新交易日應為 ${exd}；若不是休市日，表示快照還沒更新，旗標是以 ${esc(d.asof)} 收盤算的</span>` : ''}</div>` : '';
     const body = rs.length ? rs.map((r) => card(r, sm.weights[r.code])).join('') : '<div class="dg-empty muted">還沒有持股。在上面輸入代號與股數就會顯示診斷。</div>';
     const tools = `<div class="dg-tools"><button type="button" class="refresh" id="dg-exp" ${rs.length ? '' : 'disabled'}>匯出備份</button><label class="refresh dg-imp">匯入<input type="file" id="dg-imp" accept=".json,application/json" hidden></label>${S.storeOk ? '' : '<span class="down small">瀏覽器無法保存資料（可能是無痕模式），請用匯出備份。</span>'}</div>`;
     el.innerHTML = head + form + asof + (d ? totalsBlock(sm.totals, '元', n0) : '') + summaryBlock(rs, sm) + (d ? compareBlock(rs) : '') + body + actionBlock() + statsBlock() + tools;

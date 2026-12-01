@@ -20,15 +20,30 @@ const tw = await get('/api/twstock');
 let codes = [...new Set((tw.rows || []).filter((r) => /^\d{4}$/.test(r.code) && r.close > 0).map((r) => r.code))].sort();
 if (LIMIT) codes = codes.slice(0, LIMIT);
 console.log('全部台股', codes.length, '檔');
-const parts = []; for (let i = 0; i < codes.length; i += 12) parts.push(codes.slice(i, i + 12));
-const results = {}, miss = []; let day = '', done = 0;
-await pool(parts, 2, async (p) => {
-  for (let t = 0; t < 2; t++) {
-    try { const j = await get('/api/twhist?pat=1&plain=1&codes=' + p.join(',')); Object.assign(results, j.results); miss.push(...(j.miss || [])); day = j.day || day; break; }
-    catch (e) { if (t) miss.push(...p); await new Promise((r) => setTimeout(r, 3000)); }
-  }
-  if (++done % 20 === 0) console.log(`進度 ${done}/${parts.length}`);
-});
+const results = {}, miss = []; let day = '';
+// 分批抓全部台股的日 K 與型態（每批 12 檔、2 路並行）；fresh＝略過 twhist 的當日快取（重抓用）
+async function collect(list, fresh) {
+  const parts = []; for (let i = 0; i < list.length; i += 12) parts.push(list.slice(i, i + 12));
+  let done = 0;
+  await pool(parts, 2, async (p) => {
+    for (let t = 0; t < 2; t++) {
+      try { const j = await get('/api/twhist?pat=1&plain=1' + (fresh ? '&fresh=1' : '') + '&codes=' + p.join(',')); Object.assign(results, j.results); miss.push(...(j.miss || [])); day = j.day || day; break; }
+      catch (e) { if (t) miss.push(...p); await new Promise((r) => setTimeout(r, 3000)); }
+    }
+    if (++done % 20 === 0) console.log(`進度 ${done}/${parts.length}`);
+  });
+}
+await collect(codes, false);
+// 收盤日檢查：證交所／櫃買的最新交易日（tw.date）比多數股票的最後一根 K 棒新＝Yahoo 還沒更新（2026-12-01 快照停在 11-27，診斷頁與頂背離標記因此對不上選股頁）。
+// 落後的股票占 5% 以上就等 5 分鐘、略過快取重抓，最多 3 次；仍落後就照常輸出（前端會標出資料日期），下一次排程再補
+const expectISO = /^\d{8}$/.test(String(tw.date)) ? `${tw.date.slice(0, 4)}-${tw.date.slice(4, 6)}-${tw.date.slice(6, 8)}` : '';
+for (let round = 0; expectISO && round < 3 && !LIMIT; round++) {
+  const stale = codes.filter((c) => !results[c]?.dg || results[c].dg.day < expectISO);
+  if (stale.length <= codes.length * 0.05) break;
+  console.log(`收盤日落後：${stale.length} 檔最後一根 K 棒早於 ${expectISO}（Yahoo 尚未更新），5 分鐘後略過快取重抓（第 ${round + 1}/3 次）`);
+  await new Promise((r) => setTimeout(r, 300000));
+  await collect(stale, true);
+}
 // ---- 大單推升的頂背離標記（lib/pickDiv.js）：全部台股，選股頁用它把「帶頂背離」的訊號移出優先名單；策略實盤記錄（slog.mjs）也讀這份 ----
 {
   const dcount = {}; for (const r of Object.values(results)) if (r.d1) dcount[r.d1] = (dcount[r.d1] || 0) + 1;
