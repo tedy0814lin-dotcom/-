@@ -621,3 +621,4 @@ b.up, .num.up { color: var(--up); } b.down, .num.down { color: var(--down); }
 .fg-vol { fill: var(--muted); opacity: .45; } .fg-vhot { fill: var(--accent); } .fg-vneg { fill: var(--down); opacity: .55; }
 .fg-band1 { fill: #4c9aff; fill-opacity: .16; } .fg-band2 { fill: var(--accent); fill-opacity: .14; }
 .fg-tabs { display: flex; gap: 6px; margin: 0 0 8px; flex-wrap: wrap; }
+.dg-cut { margin: 6px 0 2px; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--accent); border-radius: 8px; background: var(--panel-2); font-size: 13px; line-height: 1.8; }

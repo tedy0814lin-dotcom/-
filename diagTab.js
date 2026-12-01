@@ -1,7 +1,7 @@
 // 診斷頁（階段 1：台股持股診斷）。輸入代號、股數、成本價（成本可留空）→ 顯示弱勢／強勢旗標、趨勢分數百分位、
 // 三因子分數（來自策略頁名單，前 300 大才有）、同條件股票的歷史機率，以及三種做法（換強勢股／買 0050／續抱）的歷史統計。
 // 只描述歷史統計，不給買賣指令；成本價只用來算損益與回本幅度。持股只存在你的瀏覽器，可匯出備份。規格：專案文件《持股診斷頁規格》。
-import { FLAG_TEXT, rowObj, diagnose, summarize, statRow, baseRow, recoverRows, upsertHolding, exportHoldings, parseHoldings, ACTION_STATS } from '/lib/diagHold.js';
+import { FLAG_TEXT, LOSS_CUT, recoverBucket, rowObj, diagnose, summarize, statRow, baseRow, recoverRows, upsertHolding, exportHoldings, parseHoldings, ACTION_STATS } from '/lib/diagHold.js';
 import { DIAG_STATS } from '/lib/diagStats.js';
 import { compareHoldings, FACTORS, GAP_WEAK } from '/lib/diagCompare.js';
 import { upsertCoin, exportCoins, parseCoins, findRow, diagnoseCoin, summarizeCoins } from '/lib/diagCrypto.js';
@@ -60,16 +60,22 @@ export function createDiagTab({ api, el }) {
     }
     return out.join('');
   }
-  function recoverBlock(r) {
-    if (r.cost == null || !(r.needGain > 0)) return '';
-    const rec = recoverRows(r.flags, r.needGain);
-    if (!rec) return `<div class="dg-note muted">距離成本只差 ${pc(r.needGain)}，幅度很小，不另列回本機率統計。</div>`;
+  function recoverTable(r, need, goal) {
+    const rec = recoverRows(r.flags, need);
+    if (!rec) return `<div class="dg-note muted">${goal}只需再漲 ${pc(need)}，幅度很小，不另列機率統計。</div>`;
     const { b } = rec, f = (c) => (c ? `<b class="num">${c.p.toFixed(0)}%</b><span class="muted small"> (${c.lo.toFixed(0)}～${c.hi.toFixed(0)})</span>` : '—');
     const lines = rec.rows.map((x) => `<tr><td>${x.g === '全體' ? '<span class="muted">全體基準</span>' : esc(x.g)}</td><td class="n">${f(x.m6)}</td><td class="n">${f(x.m12)}</td><td class="n">${x.v6 ? x.v6.p.toFixed(0) + '%' : '—'}</td><td class="n">${x.m12 ? x.m12.dn20.toFixed(0) + '%' : '—'}</td></tr>`).join('');
-    const where = b.beyond ? `你需要漲 ${pc(r.needGain)}，已超過統計的最高檔，以下用「再漲 ${b.x}%」代表，實際機率更低` : b.exact ? `你要回到成本需要再漲 ${pc(r.needGain)}` : `你要回到成本需要再漲 ${pc(r.needGain)}，以下用最接近的「再漲 ${b.x}%」檔位`;
-    return `<div class="dg-hist"><div><b>回本機率</b><span class="muted small"> ${where}</span></div>
+    const where = b.beyond ? `你需要漲 ${pc(need)}，已超過統計的最高檔，以下用「再漲 ${b.x}%」代表，實際機率更低` : b.exact ? `${goal}需要再漲 ${pc(need)}` : `${goal}需要再漲 ${pc(need)}，以下用最接近的「再漲 ${b.x}%」檔位`;
+    return `<div class="dg-hist"><div><b>${goal}機率</b><span class="muted small"> ${where}</span></div>
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th>同條件股票</th><th class="n">6 個月內回到</th><th class="n">12 個月內回到</th><th class="n">2026 驗證 6 個月</th><th class="n">12 個月內再跌 ≥20%</th></tr></thead><tbody>${lines}</tbody></table></div>
       <div class="muted small">歷史上，月底收盤價在期間內「曾經」回到現價再漲 ${b.x}% 的比例（括號為 90% 區間；2026 只有 ${rec.valMonths['6']} 個訊號月，只當觀察）。只看月底收盤，盤中高點沒算，會略低估。這個機率不會因為你的成本價而改變，成本價只用來換算要漲多少；回本也不代表繼續持有比較好。</div></div>`;
+  }
+  function recoverBlock(r) {
+    if (r.cost == null || !(r.needGain > 0)) return '';
+    const c = r.cut, tip = `<div class="dg-cut"><span class="muted">回本價</span> <b class="num">${px(r.cost)}</b><span class="muted small">（再漲 ${pc(r.needGain)}）</span>　<span class="muted">減損 ${LOSS_CUT * 100}% 目標價</span> <b class="num">${px(c.px)}</b><span class="muted small">（再漲 ${pc(c.need)}，虧損縮到現在的 ${Math.round((1 - LOSS_CUT) * 100)}%）</span></div>`;
+    const b1 = recoverBucket(c.need), b2 = recoverBucket(r.needGain);
+    if (b1 && b2 && b1.j === b2.j) return tip + recoverTable(r, r.needGain, `減損 ${LOSS_CUT * 100}%／回本`); // 兩個目標落在同一檔位：只列一張，避免重複
+    return tip + recoverTable(r, c.need, `減損 ${LOSS_CUT * 100}%`) + recoverTable(r, r.needGain, '回本');
   }
   function s6Block(r) {
     if (!r.s6) return `<div class="dg-note muted">三因子分數：這檔不在策略頁的名單內（名單只涵蓋成交值前 300 大的上市股），所以只顯示趨勢旗標。</div>`;
@@ -137,7 +143,7 @@ export function createDiagTab({ api, el }) {
     const hasCost = t.nWithCost > 0;
     const note = !hasCost ? '填了成本價才會算總本金與總損益。' : t.nWithCost < t.nHeld ? `總本金與總損益只含有填成本的 ${t.nWithCost} 檔（占市值 ${(t.costShare * 100).toFixed(0)}%），另外 ${t.nHeld - t.nWithCost} 檔沒填成本，未計入。` : '';
     const sign = (v) => (v >= 0 ? '+' : '−') + fmt(Math.abs(v));
-    return `<section class="panel dg-tot"><div class="dg-grid"><div><span class="muted">總市值（${unit}）</span><b class="num">${fmt(t.value)}</b></div>${hasCost ? `<div><span class="muted">總本金（成本）</span><b class="num">${fmt(t.cost)}</b></div><div><span class="muted">總損益</span><b class="num ${cls(t.pnl)}">${sign(t.pnl)}</b></div><div><span class="muted">總報酬率</span><b class="num ${cls(t.pnlPct)}">${pc(t.pnlPct)}</b></div>` : ''}</div>${note ? `<div class="dg-note muted">${note}</div>` : ''}</section>`;
+    return `<section class="panel dg-tot"><div class="dg-grid"><div><span class="muted">總市值（${unit}）</span><b class="num">${fmt(t.value)}</b></div>${hasCost ? `<div><span class="muted">總本金（成本）</span><b class="num">${fmt(t.cost)}</b></div><div><span class="muted">總損益</span><b class="num ${cls(t.pnl)}">${sign(t.pnl)}</b></div><div><span class="muted">總報酬率</span><b class="num ${cls(t.pnlPct)}">${pc(t.pnlPct)}</b></div>` : ''}</div>${t.cut ? `<div class="dg-cut"><span class="muted">整體回本需再漲</span> <b class="num">${pc(t.cut.need)}</b>　<span class="muted">減損 ${LOSS_CUT * 100}% 需再漲</span> <b class="num">${t.cut.need70 != null ? pc(t.cut.need70) : '—'}</b><span class="muted small">（以目前持股整體算，單檔機率見各檔卡片）</span></div>` : ''}${note ? `<div class="dg-note muted">${note}</div>` : ''}</section>`;
   }
   function summaryBlock(rs, sm) {
     const valid = rs.filter((r) => r.status === 'ok');
@@ -159,6 +165,14 @@ export function createDiagTab({ api, el }) {
       <li>三因子策略（策略頁）：年化 保守 ${s.bt.base.cagr}%／平衡 ${s.bt.bal.cagr}%／平衡含濾網 ${s.bt.balF.cagr}%，0050 ${s.bt.etf.cagr}%；最大回撤 ${s.bt.base.mdd}%／${s.bt.bal.mdd}%／${s.bt.balF.mdd}%，0050 ${s.bt.etf.mdd}%。2026 年前 ${s.y2026.months} 個月：${s.y2026.base}%／${s.y2026.bal}%／${s.y2026.balF}%，0050 ${s.y2026.etf}%。${esc(s.note)}</li>
       <li>${esc(s.alpha)}。</li></ul>
       <div class="muted small">資料來源：${esc(a.source)}。這些都是過去的統計，只能說明「過去同樣情況下平均發生什麼」，不能保證你這一檔會怎樣；你的成本價不會改變這些統計。</div></details>`;
+  }
+  function oversoldBlock() {
+    return `<details class="fold" data-k="openOv" ${S.openOv ? 'open' : ''}><summary><b>超跌會不會大反彈？</b><span class="muted small">（點開展開）</span></summary><ul class="s6-ul">
+      <li>全部個股（含下市，月資料 2005～2025）：距 12 個月高點回落 ≥30% 的「弱 B」，之後 6／12 個月內回到「再漲 x%」的機率和全體幾乎一樣（再漲 30%：12 個月 36.3% 對 36.4%），但 12 個月內再跌 ≥20% 的機率是 48.9%（全體 33.4%）。</li>
+      <li>更深的超跌（跌幅 ≥40～60%）另用 450 檔現有大型股日線測：6 個月內再漲 20% 的機率比同日全體高 6～18 個百分點，前後半段方向一致；但再跌 ≥20% 的機率也高 11～14 個百分點。</li>
+      <li><b>這個樣本只有「現在還在前 450 大」的股票</b>，後來下市或一路跌下去的沒有，會高估反彈機率，所以這項不當訊號、不影響任何旗標。要確認需要含下市股的全市場日線。</li>
+      <li>反彈機率高通常也代表波動大：要賣在反彈，需要事先決定目標價（上面的「減損 70% 目標價」），否則反彈後可能又跌回去。</li></ul>
+      <div class="muted small">統計來源：專案文件《回本機率回測》與《超跌反彈回測（存活者樣本）》。只描述歷史，不構成投資建議。</div></details>`;
   }
   function statsBlock() {
     const bt = DIAG_STATS.bt, vl = DIAG_STATS.val;
@@ -195,7 +209,7 @@ export function createDiagTab({ api, el }) {
     const asof = d ? `<div class="muted small">資料日期 ${esc(d.asof)}（每個交易日收盤後更新；涵蓋 ${n0(d.nOk)} 檔）${age > 5 ? `<span class="down"> ，已經 ${age} 天沒有更新，旗標可能過期</span>` : late ? `<span class="down"> ，最新交易日應為 ${exd}；若不是休市日，表示快照還沒更新，旗標是以 ${esc(d.asof)} 收盤算的</span>` : ''}</div>` : '';
     const body = rs.length ? rs.map((r) => card(r, sm.weights[r.code])).join('') : '<div class="dg-empty muted">還沒有持股。在上面輸入代號與股數就會顯示診斷。</div>';
     const tools = `<div class="dg-tools"><button type="button" class="refresh" id="dg-exp" ${rs.length ? '' : 'disabled'}>匯出備份</button><label class="refresh dg-imp">匯入<input type="file" id="dg-imp" accept=".json,application/json" hidden></label>${S.storeOk ? '' : '<span class="down small">瀏覽器無法保存資料（可能是無痕模式），請用匯出備份。</span>'}</div>`;
-    el.innerHTML = head + form + asof + (d ? totalsBlock(sm.totals, '元', n0) : '') + summaryBlock(rs, sm) + (d ? compareBlock(rs) : '') + body + actionBlock() + statsBlock() + tools;
+    el.innerHTML = head + form + asof + (d ? totalsBlock(sm.totals, '元', n0) : '') + summaryBlock(rs, sm) + (d ? compareBlock(rs) : '') + body + actionBlock() + oversoldBlock() + statsBlock() + tools;
     bind();
   }
 

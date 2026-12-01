@@ -24,7 +24,7 @@ t(() => { const sm = summarize([diagnose({ code: 'a', shares: 100, cost: null },
 t(() => { const s = statRow('A', 3), b = baseRow(3); assert.ok(s.ex < 0 && s.pWeak + s.pMid + s.pStrong === 100 && b.pMid + b.pWeak + b.pStrong === 100); assert.ok(statRow('S', 3).ex > 0); });
 console.log('diagHold OK', n);
 import { diagnose as dg2 } from '../lib/diagHold.js';
-assert.equal(dg2({ code: '0050', shares: 1, cost: null }, { name: 'ETF', px: 100, ma200: 90, hi250: 120, mom: 0.1, near: 0.8, tScore: 0.5, tPct: 0.5, flags: 16, v20: 5000, ok: 1 }, null).status, 'etf');
+assert.equal(dgn({ code: '0050', shares: 1, cost: null }, { name: 'ETF', px: 100, ma200: 90, hi250: 120, mom: 0.1, near: 0.8, tScore: 0.5, tPct: 0.5, flags: 16, v20: 5000, ok: 1 }, null).status, 'etf');
 console.log('etf OK');
 import { recoverBucket, recoverRows } from '../lib/diagHold.js';
 assert.equal(recoverBucket(0.05), null);                       // 太小不列
@@ -46,3 +46,18 @@ console.log('recover OK');
   const none = summarize([diagnose({ code: 'a', shares: 100, cost: null }, row({ px: 100 }), null)]).totals; assert.equal(none.pnl, null); assert.equal(none.pnlPct, null); assert.equal(none.cost, 0); assert.equal(none.value, 10000);
   const nf = summarize([diagnose({ code: 'x', shares: 5, cost: 9 }, null, null), diagnose({ code: '0050', shares: 5, cost: 9 }, row(), null)]).totals; assert.equal(nf.nHeld, 0); // 找不到、ETF 不計入
   console.log('totals OK'); }
+// 減損 70% 目標價（純算術）
+import { lossCut, diagnose as dgn, summarize as smz } from '../lib/diagHold.js';
+{
+  const c = lossCut(50, 100); assert.ok(Math.abs(c.px - 85) < 1e-9 && Math.abs(c.need - 0.7) < 1e-9);   // 虧 50%：目標價 85、需再漲 70%
+  assert.equal(lossCut(100, 80), null); assert.equal(lossCut(100, 100), null); assert.equal(lossCut(0, 10), null);
+  const r = dgn({ code: '1111', shares: 10, cost: 100 }, { px: 50, ok: true, v20: 5000, flags: 0, name: 'x', tPct: .5, tScore: .5, ma200: 55, hi250: 90, mom: -.1, near: .55 }, null);
+  assert.ok(Math.abs(r.cut.px - 85) < 1e-9); assert.ok(Math.abs(r.cut.need - 0.7 * r.needGain) < 1e-9);
+  const w = dgn({ code: '1111', shares: 10, cost: 40 }, { px: 50, ok: true, v20: 5000, flags: 0, name: 'x', tPct: .5, tScore: .5, ma200: 55, hi250: 90, mom: -.1, near: .55 }, null); assert.equal(w.cut, undefined); // 賺錢不顯示
+  const t = smz([r]).totals.cut; assert.ok(Math.abs(t.need - 1) < 1e-9 && Math.abs(t.need70 - 0.7) < 1e-9);                    // 組合：成本 1000、市值 500
+  assert.equal(smz([w]).totals.cut, null);
+  // 使用者實際數字：市值 2,789,338、成本 4,203,686 → 回本 +50.7%、減損 70% +35.5%
+  const u = smz([{ status: 'ok', shares: 1, px: 2789338, cost: 4203686, value: 2789338, flags: {} }]).totals.cut;
+  assert.ok(Math.abs(u.need - 0.5070) < 5e-4 && Math.abs(u.need70 - 0.3549) < 5e-4, JSON.stringify(u));
+  console.log('lossCut OK');
+}
