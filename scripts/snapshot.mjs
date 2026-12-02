@@ -131,6 +131,7 @@ async function emaScan(m, L, per, ep = 'ema', pre = 'ema_c') {
   return { d: out, names, at: Date.now() };
 }
 await job('ema_scan_crypto', () => emaScan('crypto', vgc || [], 4));
+await job('amd_scan_crypto', () => emaScan('crypto', vgc || [], 4, 'amd', 'amd_c')); // AMD 操縱模型（觀察用）加密幣 1H
 // 支撐壓力＋SMC 趨勢（觀察用，不計分）：每檔 4H／1H／15 分。總表只留每週期摘要，圖一檔一個檔案 sr_c_<市場>_<代號>.json
 async function srJob(m, L) {
   const out = {}, names = Object.fromEntries(L.map((x) => [x.s, x.name])); let ok = 0;

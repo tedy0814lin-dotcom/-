@@ -7,7 +7,7 @@ import { yahooBars } from './vegas.js';
 
 const BN = 'https://fapi.binance.com';
 const cache = new Map();
-const rows = async (sym, iv, limit) => (await getJSON(`${BN}/fapi/v1/klines?symbol=${sym}&interval=${iv}&limit=${limit}`, { timeout: 25000 }))
+export const rows = async (sym, iv, limit) => (await getJSON(`${BN}/fapi/v1/klines?symbol=${sym}&interval=${iv}&limit=${limit}`, { timeout: 25000 }))
   .slice(0, -1).map((x) => ({ t: +x[0], o: +x[1], h: +x[2], l: +x[3], c: +x[4] })); // 最後一根未收盤，去掉
 const twH1 = async (s) => (await yahooBars(s, '60m', '2y')).filter((b) => new Date(b.t + 8 * 3600e3).getUTCMinutes() !== 30); // 去掉 13:30 尾盤零碎 K
 

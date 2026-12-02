@@ -1,4 +1,4 @@
-// AMD 操縱模型檢視（維加斯頁的第三個檢視，觀察用，只有台股 1H）。規則與回測見 lib/amd.js
+// AMD 操縱模型檢視（觀察用，台股／加密幣 1H）。規則與回測見 lib/amd.js
 // 專案回測：台股 1H 2R／24 根扣費 −0.30R、持有到 120 根 −0.09R，不比隨機進場好 → 不計分、不推播
 const CF = { E: '吞噬', I: 'IFVG', F: '位移＋FVG' }, TR = { 順: '順勢', 逆: '逆勢', 盤: '盤整' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -23,10 +23,10 @@ function draw(cd, now, dir) {
 }
 
 export function createAmdTab({ api, el }) {
-  const st = { data: null, loading: false, error: '', loaded: false, charts: {}, dir: 0, tr: '', q: '', by: {} };
+  const st = { m: 'tw', data: {}, loading: false, error: '', loaded: {}, charts: {}, dir: 0, tr: '', q: '', by: {} };
   const items = () => {
-    const D = st.data?.d || {}, names = st.data?.names || {}, out = [];
-    for (const [s, v] of Object.entries(D)) for (const r of [v?.L, v?.S]) if (r?.now) out.push({ key: s + '|' + r.dir, s, name: names[s] || s, r, n: r.now });
+    const D = st.data[st.m]?.d || {}, names = st.data[st.m]?.names || {}, out = [];
+    for (const [s, v] of Object.entries(D)) for (const r of [v?.L, v?.S]) if (r?.now) out.push({ key: s + '|' + r.dir, m: st.m, s, name: names[s] || s, r, n: r.now });
     return out;
   };
   function card(it) {
@@ -51,33 +51,34 @@ export function createAmdTab({ api, el }) {
     el.querySelectorAll('article[data-ck]').forEach((a) => io.observe(a));
   }
   function render() {
-    const all = items(), q = st.q.toUpperCase(), at = st.data?.at;
+    const all = items(), q = st.q.toUpperCase(), at = st.data[st.m]?.at;
     const shown = all.filter((x) => (!q || x.name.toUpperCase().includes(q) || x.s.toUpperCase().startsWith(q)) && (!st.dir || x.r.dir === st.dir) && (!st.tr || x.n.tr === st.tr)).sort((a, b) => a.n.age - b.n.age || a.name.localeCompare(b.name));
     st.by = Object.fromEntries(shown.map((x) => [x.key, x]));
     const html = shown.length ? `<p class="muted">共 ${shown.length} 張，往下滑看下一檔</p>` + shown.map((it, i) => `<div class="muted small" style="margin:14px 0 4px">${i + 1} / ${shown.length}</div>${card(it)}`).join('') : '';
-    el.innerHTML = `<div class="toolbar"><input id="amd-q" class="search" type="search" placeholder="搜尋代號或名稱" value="${esc(st.q)}" style="max-width:170px"><button class="chip chip-long" data-d="1" aria-pressed="${st.dir === 1}">只看做多</button><button class="chip chip-short" data-d="-1" aria-pressed="${st.dir === -1}">只看做空</button><button class="chip" data-t="順" aria-pressed="${st.tr === '順'}">只看順勢</button><button class="chip" data-t="逆" aria-pressed="${st.tr === '逆'}">只看逆勢</button><span class="spacer"></span><button class="ghost" data-reload ${st.loading ? 'disabled' : ''}>${st.loading ? '更新中…' : '重新整理'}</button></div>
+    el.innerHTML = `<div class="toolbar"><button class="chip" data-m="tw" aria-pressed="${st.m === 'tw'}">台股</button><button class="chip" data-m="crypto" aria-pressed="${st.m === 'crypto'}">加密</button><input id="amd-q" class="search" type="search" placeholder="搜尋代號或名稱" value="${esc(st.q)}" style="max-width:170px"><button class="chip chip-long" data-d="1" aria-pressed="${st.dir === 1}">只看做多</button><button class="chip chip-short" data-d="-1" aria-pressed="${st.dir === -1}">只看做空</button><button class="chip" data-t="順" aria-pressed="${st.tr === '順'}">只看順勢</button><button class="chip" data-t="逆" aria-pressed="${st.tr === '逆'}">只看逆勢</button><span class="spacer"></span><button class="ghost" data-reload ${st.loading ? 'disabled' : ''}>${st.loading ? '更新中…' : '重新整理'}</button></div>
       ${st.error ? `<div class="panel warn">${esc(st.error)}</div>` : ''}
-      <p class="muted">台股 1H（股價 10–200 元、成交值前 120 名；分時資料來自 Yahoo 財經）。只列還沒派發、確認在最近 6 根內的標的。${at ? `快照更新 ${fmtT(at)}。` : ''}</p>
+      <p class="muted">${st.m === 'tw' ? '台股 1H（股價 10–200 元、成交值前 120 名；分時資料來自 Yahoo 財經）' : '加密幣 1H（沿用維加斯的加密清單）'}。只列還沒派發、確認在最近 6 根內的標的。${at ? `快照更新 ${fmtT(at)}。` : ''}</p>
       ${html || (st.loading ? '' : '<p class="muted">目前沒有符合的標的。</p>')}`;
     observe();
   }
   async function load(force = false) {
     if (st.loading) return;
     st.loading = true; st.error = ''; render();
-    try { if (!st.data || force) st.data = await api('/api/amd?m=tw'); st.loaded = true; } catch (e) { st.error = e.message; }
+    const m = st.m; try { if (!st.data[m] || force) st.data[m] = await api(`/api/amd?m=${m}`); st.loaded[m] = true; } catch (e) { st.error = e.message; }
     st.loading = false; render();
   }
   async function loadChart(it) {
     st.charts[it.key] = { loading: true }; paint(it.key);
-    try { st.charts[it.key] = { data: await api(`/api/amd?chart=1&m=tw&s=${encodeURIComponent(it.s)}&dir=${it.r.dir}`) }; } catch (e) { st.charts[it.key] = { err: e.message }; }
+    try { st.charts[it.key] = { data: await api(`/api/amd?chart=1&m=${it.m}&s=${encodeURIComponent(it.s)}&dir=${it.r.dir}`) }; } catch (e) { st.charts[it.key] = { err: e.message }; }
     paint(it.key);
   }
   el.addEventListener('keydown', (e) => { if (e.target.id === 'amd-q' && e.key === 'Enter') { st.q = e.target.value.trim(); render(); el.querySelector('#amd-q')?.focus(); } });
   el.addEventListener('click', (e) => {
     const b = e.target.closest('button'); if (!b) return;
-    if (b.dataset.t) { st.tr = st.tr === b.dataset.t ? '' : b.dataset.t; render(); }
+    if (b.dataset.m) { st.m = b.dataset.m; render(); if (!st.data[st.m]) load(); }
+    else if (b.dataset.t) { st.tr = st.tr === b.dataset.t ? '' : b.dataset.t; render(); }
     else if (b.dataset.d) { const d = +b.dataset.d; st.dir = st.dir === d ? 0 : d; render(); }
     else if ('reload' in b.dataset) load(true);
   });
-  return { load, render, get loaded() { return st.loaded; }, get loading() { return st.loading; } };
+  return { load, render, get loaded() { return !!st.loaded[st.m]; }, get loading() { return st.loading; } };
 }
