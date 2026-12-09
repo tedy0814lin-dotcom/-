@@ -96,6 +96,7 @@ const lotsFmt = (v) => (v == null ? '—' : (v > 0 ? '+' : '') + nf.format(v));
 const streakFmt = (s) => (s > 0 ? `連買 ${s}` : s < 0 ? `連賣 ${-s}` : '—');
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const timeFmt = (t) => new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+const ago = (t) => { const m = Math.max(0, Math.round((Date.now() - t) / 6e4)); return m < 90 ? `${m} 分鐘前` : m < 2880 ? `${Math.round(m / 60)} 小時前` : `${Math.round(m / 1440)} 天前`; };
 const dateFmt = (ymd) => `${ymd.slice(0, 4)}/${ymd.slice(4, 6)}/${ymd.slice(6)}`;
 
 function spark(values, kind) {
@@ -211,7 +212,7 @@ function cryptoCard(r) {
       <div class="price"><span class="p num">${price(r.price)}</span><span class="c num ${cls(r.chg24)}">${signed(r.chg24, 2, '%')}</span></div>
     </div>
     <div class="metrics">
-      ${r.oiAll ? metric(`全市場持倉`, '$' + big(r.oiAll), `<span class="${cls(r.oiChg24)}">24h ${signed(r.oiChg24, 1, '%')}</span> <br><span class="muted">${r.oiSources} 所合計</span>`)
+      ${r.oiAll ? metric(`全市場持倉`, '$' + big(r.oiAll), `<span class="${cls(r.oiChg24)}">24h ${signed(r.oiChg24, 1, '%')}</span> <br><span class="muted">${r.exCount ? r.exCount + ' 所合計・' : ''}變化看 ${r.oiSources || 0} 所</span>`)
         : metric('持倉量', r.oi == null ? '—' : '$' + big(r.oi), `<span class="${cls(r.oiChg24)}">24h ${signed(r.oiChg24, 1, '%')}</span>`)}
       ${metric('24h 振幅', r.range24 == null ? '—' : r.range24.toFixed(1) + '%', `持倉 4h <span class="${cls(r.oiChg4)}">${signed(r.oiChg4, 1, '%')}</span>`)}
       ${metric('資金費率', signed(r.funding, 4, '%'), '', r.funding >= 0.05 ? 'up' : r.funding <= -0.03 ? 'down' : '')}
@@ -228,7 +229,7 @@ function cryptoCard(r) {
         : r.gate?.cvd?.r24 != null ? metric('CVD 24h', signed(r.gate.cvd.r24, 1, '%'), `淨買佔成交量 <span class="muted">Gate</span>`, cls(r.gate.cvd.r24))
         : metric('CVD 24h', '—', '')}
     </div>
-    <div class="spark-row"><span class="k">持倉 24h</span>${spark(r.spark)}</div>
+    ${r.spark?.length > 1 ? `<div class="spark-row"><span class="k">持倉 24h</span>${spark(r.spark)}</div>` : ''}
     ${r.cvdSpark && r.cvdSpark.length > 1 ? `<div class="spark-row"><span class="k">CVD 24h</span>${spark(r.cvdSpark)}</div>` : ''}
     ${r.exList ? `<div class="xline"><span class="k">持倉分布</span>${r.exList.filter((v) => v.share != null).slice(0, 5).map((v) => `<span>${esc(v.ex)} <b class="num">${v.share.toFixed(0)}%</b></span>`).join('')}</div>` : ''}
     ${catBlock(r, r.stratWhy || [])}
@@ -242,7 +243,7 @@ function twCard(r) {
       <span class="sym num">${esc(r.code)}</span>
       <span class="sub">${esc(r.name)}${r.mkt === '上櫃' ? ' <span class="muted">上櫃</span>' : ''}</span>
       ${catBadge(r)}
-      <div class="price"><span class="p num">${r.close == null ? '—' : price(r.close)}</span><span class="c num ${cls(r.chg)}">${signed(r.chg, 2, '%')}</span><span class="c num ${cls(r.chg5)}">5 日 ${signed(r.chg5, 1, '%')}</span></div>
+      <div class="price"><span class="p num">${r.close == null ? '—' : r.close >= 1000 ? price(r.close) : r.close.toFixed(2)}</span><span class="c num ${cls(r.chg)}">${signed(r.chg, 2, '%')}</span><span class="c num ${cls(r.chg5)}">5 日 ${signed(r.chg5, 1, '%')}</span></div>
     </div>
     <div class="metrics">
       ${metric('外資', lotsFmt(r.foreign), streakFmt(r.foreignStreak), cls(r.foreign))}
@@ -306,14 +307,14 @@ function renderStatus() {
   el.classList.toggle('err', !!state.error[state.tab]);
   if (state.error[state.tab]) { el.textContent = state.error[state.tab]; return; }
   if (state.loading[state.tab] && !d) {
-    el.textContent = state.tab === 'tw' ? '正在向證交所抓近 5 日資料，第一次大約要 10 秒…' : '正在讀取加密貨幣資料（BingX，GitHub 約每 20 分鐘更新）…';
+    el.textContent = state.tab === 'tw' ? '正在讀取台股快照…' : '正在讀取加密貨幣快照…';
     return;
   }
   if (!d) { el.textContent = ''; return; }
   const parts = [d.source];
   if (d.date) parts.push(`資料日 ${dateFmt(d.date)}`);
   parts.push(`${d.rows.length} 檔`);
-  parts.push(`${timeFmt(d.updatedAt)} 更新`);
+  parts.push(`${timeFmt(d.updatedAt)} 更新（${ago(d.updatedAt)}）`);
   if (d.viaBrowser) parts.push('由你的瀏覽器直接抓取');
   if (state.tab === 'crypto') {
     if (state.xchg) {
@@ -381,6 +382,8 @@ function markSeen() {
   document.title = '籌碼雷達';
 }
 
+// 卡片內摺疊的識別：卡片代號＋它是卡片裡第幾個摺疊
+const detKey = (dt) => { const c = dt.closest('.card'); return c ? (c.dataset.sym || c.querySelector('.sym')?.textContent) + '#' + [...c.querySelectorAll('details')].indexOf(dt) : ''; };
 function render() {
   const grp = groupOf(state.tab);
   document.querySelectorAll('[data-tab]').forEach((t) => t.setAttribute('aria-selected', String(t.dataset.tab === state.tab)));
@@ -407,11 +410,15 @@ function render() {
   renderChips();
   const rows = visibleRows();
   const shown = rows.slice(0, state.limit);
-  $('grid').innerHTML = shown.map(state.tab === 'crypto' ? cryptoCard : twCard).join('');
+  const grid = $('grid');
+  const opened = new Set([...grid.querySelectorAll('details[open]')].map(detKey));
+  grid.innerHTML = shown.map(state.tab === 'crypto' ? cryptoCard : twCard).join('');
+  if (opened.size) for (const dt of grid.querySelectorAll('details')) if (opened.has(detKey(dt))) dt.open = true;
   const d = state.data[state.tab];
   const empty = $('empty');
-  empty.hidden = !d || rows.length > 0;
-  if (d && !rows.length) empty.textContent = state.cat ? `目前沒有「${CATS[state.cat]?.label || { harm: '諧波 CD 段' }[state.cat]}」的標的。沒有訊號是常態，代表現在沒有明確機會。` : '找不到符合的代號或名稱。';
+  empty.hidden = !!d && rows.length > 0;
+  if (!d) empty.textContent = state.error[state.tab] ? '載入失敗。按上面的「重新整理」再試一次；持續失敗請看頁首狀態列的原因。' : '載入中…';
+  else if (!rows.length) empty.textContent = state.cat ? `目前沒有「${CATS[state.cat]?.label || { harm: '諧波 CD 段' }[state.cat]}」的標的。沒有訊號是常態，代表現在沒有明確機會。` : '找不到符合的代號或名稱。';
   $('more').hidden = rows.length <= state.limit;
   $('more').textContent = `顯示更多（還有 ${rows.length - state.limit} 檔）`;
 }
@@ -495,6 +502,7 @@ function applyExchanges() {
 }
 
 // 台股日 K：只對有籌碼訊號、今天大漲大跌、或法人進出最大的股票抓（避免被證交所擋）
+let twRender;
 async function enrichTwMacd() {
   const d = state.data.tw;
   if (!d || d.macdDone) return;
@@ -515,7 +523,7 @@ async function enrichTwMacd() {
           applyTwHist(r, m);
         }
         classifyAll('tw');
-        if (state.tab === 'tw') render();
+        clearTimeout(twRender); twRender = setTimeout(() => { if (state.tab === 'tw') render(); }, 500);
       } catch (e) { if (e.message === '未登入') return; }
     }
   };
@@ -604,7 +612,7 @@ $('logout').addEventListener('click', async () => {
   location.replace('/login');
 });
 
-// 加密貨幣每 5 分鐘自動更新（分頁在背景時不更新）
+// 加密貨幣每 10 分鐘重讀快照（分頁在背景時不更新）
 setInterval(() => { if (state.tab === 'crypto' && !document.hidden) load('crypto'); }, 10 * 60 * 1000);
 
 // 先確認有登入，再開始抓
@@ -615,8 +623,10 @@ api('/api/me').then(() => {
 render();
 
 // ---------- 加密即時價格：幣安 WebSocket（每秒推一次全部合約的最新價），只更新價格與 24h 漲跌 ----------
+// 只在「看加密分頁、畫面可見」時連線（背景或看台股時關掉，省手機流量與電量）；價格來自幣安、快照來自 BingX，兩邊可能差一點
 (function livePrices() {
-  let ws, last = {}, timer;
+  let ws, last = {}, wait = 0;
+  const want = () => state.tab === 'crypto' && document.visibilityState === 'visible';
   const flush = () => {
     const d = state.data.crypto;
     if (!d) return;
@@ -634,10 +644,13 @@ render();
     last = {};
   };
   const open = () => {
-    try { ws = new WebSocket('wss://fstream.binance.com/market/ws/!miniTicker@arr'); } catch { return; }
-    ws.onmessage = (e) => { try { for (const t of JSON.parse(e.data)) last[t.s] = { c: +t.c, o: +t.o }; } catch {} };
-    ws.onclose = () => setTimeout(open, 5000); // 斷線 5 秒後重連
+    try { ws = new WebSocket('wss://fstream.binance.com/market/ws/!miniTicker@arr'); } catch { ws = null; return; }
+    const me = ws;
+    me.onmessage = (e) => { try { for (const t of JSON.parse(e.data)) last[t.s] = { c: +t.c, o: +t.o }; } catch {} };
+    me.onclose = () => { if (ws === me) { ws = null; wait = Date.now() + 5000; } }; // 斷線 5 秒後，由下面每秒檢查重連（還需要的話）
   };
-  open();
-  timer = setInterval(() => { if (state.tab === 'crypto' && document.visibilityState === 'visible') flush(); }, 1000);
+  setInterval(() => {
+    if (want()) { if (!ws && Date.now() >= wait) open(); flush(); }
+    else if (ws) { const w = ws; ws = null; w.onclose = null; w.close(); last = {}; }
+  }, 1000);
 })();

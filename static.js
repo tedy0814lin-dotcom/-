@@ -23,6 +23,7 @@ export async function staticApi(path) {
   const u = new URL(path, location.origin);
   const name = u.pathname.replace(/^\/api\//, '');
   const q = Object.fromEntries(u.searchParams);
+  if (q.refresh) mem.clear(); // 按「重新整理」時不要吃 60 秒內的記憶體快取
   switch (name) {
     case 'crypto': return snap('crypto');
     case 'twstock': return snap('twstock');

@@ -287,7 +287,7 @@ export function createPatTab({ api, el }) {
         <label class="pc-vp-tg"><input type="checkbox" id="pat-vp" ${st.vp ? 'checked' : ''}> 成交量分布</label>
       </div>
       ${status}
-      <div class="status err" style="border:1px solid var(--down)">${st.market === 'cx'
+      <div class="s6-note">${st.market === 'cx'
         ? '加密貨幣：綠底「回測通過」＝底部早進場（型態一成形就進、不等突破；每個型態各自挑參數，2025-11 之後驗證通過，全期也贏同期持有 BTC）：12H 三重底、菱形底，日線雙底、矩形、三重底；12H 雙底、矩形只算觀察。已在「加密貨幣」頁計分。2022、2025 兩個空頭年接近 0 或虧損。其他型態與 K 棒型態沒有通過回測，只供看圖。'
         : '台股：日線型態（突破進場與底部早進場都測過，約 1,900 檔、2020–2026、扣 0.585%）沒有一個贏過同期持有 0050，K 棒型態也沒有逐一回測，所以<b>不計分、不推播</b>，只供看圖。'}排序＝回測通過最前，其次確認越多越前面（有量、同方向 K 棒型態；MACD 背離只標參考，不算確認、不影響排序）。</div>
       <div id="pat-body">${bodyHtml(cards, shown)}</div>
