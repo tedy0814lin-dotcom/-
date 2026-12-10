@@ -18,7 +18,7 @@ export function createArbTab({ api, el }) {
       ${st.error ? `<div class="status err">${esc(st.error)}</div>` : ''}
       ${d ? `<section class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>幣</th><th class="n">費率／8h</th><th class="n">年化</th><th class="n">回本</th><th class="n">24h 成交</th></tr></thead><tbody>${rows}</tbody></table></div></section>` : ''}
       <section class="panel"><p class="muted small"><b>做法</b>：現貨買入＋永續等值做空，費率為正時空方收錢、價格漲跌互相抵銷。回本＝開平倉成本約 0.30% 除以每天收到的費率。</p>
-      <p class="muted small"><b>我們的回測</b>：BTC／ETH 長期約 8～10%/年，費率常轉負、需要換倉；籌碼面方向訊號（持倉量、大戶多空比等）2026-12 大規模回測全數失敗，這是唯一有穩定來源的籌碼類收益。</p>
+      <p class="muted small"><b>我們的回測（2023-01～2026-11）</b>：BTC 平均費率年化 2023 約 8%、2024 約 12%、2025 約 5%、2026 前半約 1%、近 6 個月約 5.5%（ETH 約 3.7%）；收益逐年下降，且 2026 年多次轉負、換倉成本會吃掉大部分。籌碼面方向訊號（持倉量、大戶多空比等）大規模回測全數失敗；費率收益是唯一有來源的籌碼類收益，但目前只有個位數。</p>
       <p class="muted small"><b>風險</b>：年化以每 8 小時結算估算，部分合約結算週期不同；高年化幣常是投機熱門幣，費率隨時翻負、永續端有爆倉風險（需預留保證金）、現貨可能買不到或借不到。尚未回測個別小幣，僅供觀察。</p></section>`;
     el.querySelector('#ar-refresh')?.addEventListener('click', () => load());
   }
