@@ -13,7 +13,7 @@ export function createArbTab({ api, el }) {
     const rows = d ? d.rows.map((r) => `<tr><td><b>${esc(r.sym.replace(/USDT$/, ''))}</b></td><td class="n num">${r.funding.toFixed(4)}%</td>
       <td class="n num" style="color:var(${r.annual >= 10 ? '--up,#2ea043' : r.annual < 0 ? '--down,#e5484d' : '--muted,#888'})">${r.annual.toFixed(1)}%</td>
       <td class="n num">${r.be == null ? '—' : r.be.toFixed(1) + ' 天'}</td><td class="n num">${(r.vol / 1e8).toFixed(1)} 億</td></tr>`).join('') : '';
-    el.innerHTML = `<div class="toolbar"><div class="status" style="width:auto;flex:1">${d ? `更新 ${esc(d.asOf.slice(0, 16).replace('T', ' '))} UTC・成交額前 25 名` : '資金費率套利（觀察用）'}</div>
+    el.innerHTML = `<div class="toolbar"><div class="status" style="width:auto;flex:1">${d ? `更新 ${esc(d.asOf.slice(0, 16).replace('T', ' '))} UTC・BingX 成交額前 25 名` : '資金費率套利（觀察用）'}</div>
       <button class="refresh" id="ar-refresh" type="button" ${st.loading ? 'disabled' : ''}>${st.loading ? '更新中…' : '重新整理'}</button></div>
       ${st.error ? `<div class="status err">${esc(st.error)}</div>` : ''}
       ${d ? `<section class="panel"><div class="tbl-wrap"><table class="tbl"><thead><tr><th>幣</th><th class="n">費率／8h</th><th class="n">年化</th><th class="n">回本</th><th class="n">24h 成交</th></tr></thead><tbody>${rows}</tbody></table></div></section>` : ''}

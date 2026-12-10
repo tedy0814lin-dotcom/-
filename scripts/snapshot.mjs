@@ -54,6 +54,7 @@ async function job(key, fn) {
 // ───────── 加密貨幣這一組 ─────────
 let cryptoRows = null;
 await job('crypto', async () => { const d = await get('/api/crypto?n=120'); cryptoRows = d.rows; return d; });
+await job('arb', () => get('/api/arb')); // 資金費率套利分頁（成交額前 25 名）
 cryptoRows ||= read('crypto')?.rows;
 
 await job('xchg', async () => {

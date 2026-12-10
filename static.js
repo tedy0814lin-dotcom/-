@@ -26,6 +26,7 @@ export async function staticApi(path) {
   if (q.refresh) mem.clear(); // 按「重新整理」時不要吃 60 秒內的記憶體快取
   switch (name) {
     case 'crypto': return snap('crypto');
+    case 'arb': return snap('arb');
     case 'twstock': return snap('twstock');
     case 'log': return snap(q.strat ? 'logstrat' : 'log');
     case 'xchg': // 前端分兩批（每批 60 個幣）要，快照是一整份：第一批給全部，其他批給空的，合併後不會重複
