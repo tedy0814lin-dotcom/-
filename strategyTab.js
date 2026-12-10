@@ -4,6 +4,7 @@ import { createClaudeTab } from '/claudeTab.js';
 import { createVegasTab } from '/vegasTab.js';
 import { createPickTab } from '/pickTab.js';
 import { createFootTab } from '/footTab.js';
+import { createArbTab } from '/arbTab.js';
 import { createS6Tab } from '/s6Tab.js';
 import { createEmaTab } from '/emaTab.js';
 import { createSrTab } from '/srTab.js';
@@ -64,6 +65,13 @@ const CARDS = [
       { h: '策略原理', li: ['散戶單筆小、大戶單筆大。成交筆數沒變多、每筆股數卻突然變大，代表少數人大量買進，價格被大單推上去。', '再用收盤大漲、站上月線、流動性門檻，篩出「大單推升」的股票。'] },
       { h: '提醒', li: ['2026-11-14 重跑（上櫃 2021～2025、排除 2026、現行名單 810 筆、40 天＋停損 12%）：每筆比 0050 +0.02%，90% 區間 −1.62～+1.55（含 0）；前半 +1.44%、後半 −1.41%；2024 年 −4.0%。', '投組結果隨槽數大幅跳動：5 槽年化 +7.8%（回撤 −61%）、10 槽 +24.2%（回撤 −29%），0050 +16.1%（回撤 −36%）。', '沒排除頂背離的 960 筆每筆比 0050 少 0.66%；「排除頂背離」來自大量設定搜尋，上市驗證方向不一致。上市沒有優勢，只當選股參考。', '勝率只有三成多，超過一半的單子會被停損，利潤靠少數大波段。'] },
     ] },
+  { id: 'ar', cat: '籌碼', mk: '加密', tf: '8H 結算', side: '市場中性', by: 'Claude 設計', title: '資金費率套利（觀察用）',
+    note: ['現貨買入＋永續做空，收多方付的費率', '即時列出成交額前 25 名的年化與回本天數'],
+    stats: [['BTC／ETH 回測', '約 8～10%/年'], ['類型', '市場中性'], ['風險', '費率翻負、爆倉']],
+    doc: [
+      { h: '做法', li: ['費率為正：現貨買入、永續等值做空，每 8 小時收一次費率，價格漲跌互相抵銷。', '回本天數＝開平倉成本約 0.30% 除以每天收到的費率。'] },
+      { h: '提醒', li: ['年化以每 8 小時結算估算；高年化幣費率會快速變動，永續端要預留保證金避免爆倉。', '2026-12 籌碼面方向訊號大規模回測全數失敗，費率套利是唯一有穩定來源的籌碼類收益。'] },
+    ] },
   { id: 'fp', cat: '訂單流', mk: '加密', tf: '4H', side: '多空', by: 'Claude 設計', title: 'Delta 階梯（足跡圖）',
     note: ['連 2 根買盤 Delta 強、價格一階階創高', '依 BTC／本幣 EMA200 同向給分', '下一根開盤進場，4R 出場'],
     stats: [['原版多／空', '+0.22／+0.11R'], ['做多 BTC 同向', '+0.35R'], ['做空 本幣同向', '+0.16R'], ['回測期間', '2018–2026（9 年）']],
@@ -113,7 +121,7 @@ function createVegasWrap({ api, el }) {
 }
 
 export function createStrategyTab({ api, el, goto }) {
-  el.innerHTML = '<div id="st-cmp"></div><div class="st-cards" id="st-cards" role="tablist" aria-label="策略"></div><div id="st-more"></div><div id="st-s6"></div><div id="st-cs" hidden></div><div id="st-vg" hidden></div><div id="st-amd" hidden></div><div id="st-pk" hidden></div><div id="st-fp" hidden></div>';
+  el.innerHTML = '<div id="st-cmp"></div><div class="st-cards" id="st-cards" role="tablist" aria-label="策略"></div><div id="st-more"></div><div id="st-s6"></div><div id="st-cs" hidden></div><div id="st-vg" hidden></div><div id="st-amd" hidden></div><div id="st-pk" hidden></div><div id="st-fp" hidden></div><div id="st-ar" hidden></div>';
   const kids = {
     s6: createS6Tab({ api, el: el.querySelector('#st-s6') }),
     cs: createClaudeTab({ api, el: el.querySelector('#st-cs') }),
@@ -121,6 +129,7 @@ export function createStrategyTab({ api, el, goto }) {
     amd: createAmdTab({ api, el: el.querySelector('#st-amd') }),
     pk: createPickTab({ api, el: el.querySelector('#st-pk') }),
     fp: createFootTab({ api, el: el.querySelector('#st-fp') }),
+    ar: createArbTab({ api, el: el.querySelector('#st-ar') }),
   };
   watchTypeset(el);
   let sub = 's6';
