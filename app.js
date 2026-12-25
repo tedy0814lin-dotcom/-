@@ -8,6 +8,7 @@ import { createStrategyTab } from '/strategyTab.js';
 import { createDiagTab } from '/diagTab.js';
 import { openChart } from '/chartView.js';
 import { createLogTab } from '/logTab.js';
+import { createScenTab } from '/scenTab.js';
 import { groupOf, migratePrefs } from '/lib/navPrefs.js';
 import { TW_SIGNALS, twPick, applyTwHist, twInRange } from '/lib/twCore.js';
 
@@ -393,7 +394,9 @@ function render() {
   $('pat-view').hidden = state.tab !== 'twpat';
   $('strat-view').hidden = state.tab !== 'strat';
   $('diag-view').hidden = state.tab !== 'diag';
-  $('main-view').hidden = ['log', 'twpat', 'strat', 'diag'].includes(state.tab);
+  $('scen-view').hidden = state.tab !== 'scen';
+  $('main-view').hidden = ['log', 'twpat', 'strat', 'diag', 'scen'].includes(state.tab);
+  if (state.tab === 'scen') { scen.open(); return; }
   if (state.tab === 'diag') { diag.render(); if (!diag.state.data && !diag.state.loading && !diag.state.error) diag.load(); return; }
   if (state.tab === 'twpat') { pat.render(); return; }
   if (state.tab === 'strat') { strat.render(); return; }
@@ -559,6 +562,7 @@ async function load(tab, refresh = false) {
 const lg = createLogTab({ api, el: $('log-view') });
 const pat = createPatTab({ api, el: $('pat-view') });
 const diag = createDiagTab({ api, el: $('diag-view') });
+const scen = createScenTab({ el: $('scen-view') });
 function gotoTab(t) { document.getElementById('tab-' + t)?.click(); }
 const strat = createStrategyTab({ api, el: $('strat-view'), goto: gotoTab });
 
@@ -574,7 +578,7 @@ document.querySelectorAll('[data-tab]').forEach((t) => t.addEventListener('click
   if (state.tab === 'twpat') { if (!pat.loaded) pat.load(); return; }
   if (state.tab === 'strat') { strat.load(); return; }
   if (state.tab === 'log') { if (!lg.loaded) lg.load(); return; }
-  if (state.tab === 'diag') return;
+  if (state.tab === 'diag' || state.tab === 'scen') return;
   if (!state.data[state.tab]) load(state.tab);
 }));
 $('chips').addEventListener('click', (e) => {
@@ -618,7 +622,7 @@ setInterval(() => { if (state.tab === 'crypto' && !document.hidden) load('crypto
 // 先確認有登入，再開始抓
 api('/api/me').then(() => {
   render();
-  if (state.tab === 'twpat') pat.load(); else if (state.tab === 'strat') strat.load(); else if (state.tab === 'log') lg.load(); else if (state.tab === 'diag') diag.load(); else load(state.tab);
+  if (state.tab === 'twpat') pat.load(); else if (state.tab === 'strat') strat.load(); else if (state.tab === 'log') lg.load(); else if (state.tab === 'diag') diag.load(); else if (state.tab !== 'scen') load(state.tab);
 }).catch(() => {});
 render();
 

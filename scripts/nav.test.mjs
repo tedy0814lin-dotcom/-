@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { migratePrefs, groupOf, SCAN_TABS, TOP_TABS } from '../lib/navPrefs.js';
 let n = 0; const t = (name, fn) => { fn(); n++; };
 // 1. 既有分頁原樣保留
-for (const tab of ['crypto', 'tw', 'twpat', 'strat', 'log']) t('keep ' + tab, () => assert.equal(migratePrefs({ tab }).tab, tab));
+for (const tab of ['crypto', 'tw', 'twpat', 'strat', 'log', 'scen']) t('keep ' + tab, () => assert.equal(migratePrefs({ tab }).tab, tab));
 // 2. 更舊的分頁併入策略
 for (const tab of ['vegas', 'trust', 'claude']) t('old ' + tab, () => assert.equal(migratePrefs({ tab }).tab, 'strat'));
 // 3. 無存檔／亂值 → 預設 crypto（與改版前相同）
@@ -17,7 +17,7 @@ t('scan invalid', () => assert.equal(migratePrefs({ tab: 'log', scan: 'zzz' }).s
 t('scan follows tab', () => assert.equal(migratePrefs({ tab: 'tw', scan: 'twpat' }).scan, 'tw'));
 // 6. 分組與順序
 for (const x of SCAN_TABS) t('group ' + x, () => assert.equal(groupOf(x), 'scan'));
-for (const x of ['strat', 'diag', 'log']) t('group ' + x, () => assert.equal(groupOf(x), x));
-t('order', () => assert.deepEqual(TOP_TABS, ['scan', 'strat', 'diag', 'log']));
+for (const x of ['strat', 'scen', 'diag', 'log']) t('group ' + x, () => assert.equal(groupOf(x), x));
+t('order', () => assert.deepEqual(TOP_TABS, ['scan', 'strat', 'scen', 'diag', 'log']));
 t('scan tabs', () => assert.deepEqual(SCAN_TABS, ['crypto', 'tw', 'twpat']));
 console.log('nav.test.mjs OK', n, 'cases');
