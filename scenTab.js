@@ -1,13 +1,28 @@
 // 推演頁：不猜方向。看外部、內部結構，把「走多」和「走空」各要過哪些關都列出來；可以倒回以前看後來走哪條。規則在 lib/scen.js
-import { run, story, after, lastBar, ema, MS } from '/lib/scen.js';
+import { run, story, after, lastBar, ema, isTw, endOf } from '/lib/scen.js';
+import { staticApi } from '/static.js';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const px = (v) => (v == null ? '—' : v >= 1000 ? v.toLocaleString('en-US', { maximumFractionDigits: v >= 10000 ? 0 : 1 }) : v >= 1 ? v.toFixed(v >= 100 ? 2 : 3) : v.toPrecision(4));
+let twPx = null; // 台股價位照升降單位顯示
+const twFmt = (s) => (v) => { const k = s === 'TWII' ? 1 : s.startsWith('00') ? (v < 50 ? .01 : .05) : v < 10 ? .01 : v < 50 ? .05 : v < 100 ? .1 : v < 500 ? .5 : v < 1000 ? 1 : 5, n = k < .1 ? 2 : k < 1 ? 1 : 0; return (Math.round(v / k) * k).toLocaleString('en-US', { minimumFractionDigits: n, maximumFractionDigits: n }); };
+const px = (v) => (v == null ? '—' : twPx ? twPx(v) : v >= 1000 ? v.toLocaleString('en-US', { maximumFractionDigits: v >= 10000 ? 0 : 1 }) : v >= 1 ? v.toFixed(v >= 100 ? 2 : 3) : v.toPrecision(4));
 const pad = (n) => String(n).padStart(2, '0');
 const tm = (t) => { const d = new Date(t); return `${d.getMonth() + 1}/${d.getDate()} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
-const ZN = { FVG: 'FVG', OB: '訂單塊' }, zn = (z) => (z.old ? '失效過的 ' : '') + (ZN[z.k] || `內部${z.k}`), TF = { '4h': '4 小時', '1h': '1 小時' }, KEEP = 700;
-const norm = (s) => s.toUpperCase().replace(/[-/ ]|\.P$/g, '').replace(/USDT?$/, '');
+const ZN = { FVG: 'FVG', OB: '訂單塊' }, zn = (z) => (z.old ? '失效過的 ' : '') + (ZN[z.k] || `內部${z.k}`), TF = { '1d': '日線', '4h': '4 小時', '1h': '1 小時' }, KEEP = 700;
+const tfFor = (s, tf) => (tf === '1h' ? '1h' : isTw(s) ? '1d' : '4h'), BASE = { crypto: ['BTC', 'ETH', 'SOL'], tw: ['TWII', '2330', '0050'] }, ALIAS = { 大盤: 'TWII', 加權: 'TWII', 加權指數: 'TWII', 正2: '00631L' };
+const norm = (s) => s.toUpperCase().replace(/[-/ ]|\.P$|\.TWO?$/g, '').replace(/USDT?$/, '');
+
+let names; // 代號 → 股名，跟市場掃描同一份快照
+const twNames = () => (names ||= staticApi('/api/twstock').then((j) => new Map(j.rows.map((r) => [r.code, r.name]))).catch(() => { names = null; return new Map(); }));
+async function findTw(t) {
+  if (ALIAS[t]) return ALIAS[t];
+  const L = [...await twNames()].filter(([, n]) => n.includes(t)).sort((a, b) => a[1].length - b[1].length); return L[0]?.[0];
+}
 
 async function bars(s, tf) {
+  if (isTw(s)) {
+    const r = await fetch(`/api/twk?s=${s}&i=${tf}`, { credentials: 'same-origin' }); if (r.status === 401) { location.replace('/login'); throw new Error('請重新登入'); }
+    const j = await r.json(); if (!r.ok) throw new Error(j.error); return { src: `${j.src}${j.src === 'Yahoo' ? '，晚約 20 分鐘' : ' 日線'}`, B: j.bars, now: j.now, at: j.at };
+  }
   let why;
   try {
     const r = await fetch(`/api/bxk?s=${s}&i=${tf}`, { credentials: 'same-origin' });
@@ -22,28 +37,29 @@ async function bars(s, tf) {
 
 export function createScenTab({ el }) {
   let P = {}; try { P = JSON.parse(localStorage.getItem('wr_scen') || '{}') || {}; } catch {}
-  const st = { sym: /^[A-Z0-9]{1,24}$/.test(P.sym) ? P.sym : 'BTC', tf: MS[P.tf] ? P.tf : '4h', smc: P.smc !== false, recent: Array.isArray(P.recent) ? P.recent.filter((x) => /^[A-Z0-9]{1,24}$/.test(x)).slice(0, 4) : [], back: 0, d: null, at: 0, seq: 0 };
+  const st = { sym: /^[A-Z0-9]{1,24}$/.test(P.sym) ? P.sym : 'BTC', tf: P.tf, smc: P.smc !== false, recent: Array.isArray(P.recent) ? P.recent.filter((x) => /^[A-Z0-9]{1,24}$/.test(x)).slice(0, 8) : [], back: 0, d: null, at: 0, seq: 0 };
+  st.tf = tfFor(st.sym, st.tf);
   const save = () => { try { localStorage.setItem('wr_scen', JSON.stringify({ sym: st.sym, tf: st.tf, smc: st.smc, recent: st.recent })); } catch {} };
   const q = (s) => el.querySelector(s);
 
   async function load() {
-    const my = ++st.seq, { sym, tf } = st; st.busy = true; q('#sn-msg').textContent = `正在抓 ${sym}…`; q('#sn-msg').className = 'status';
+    const my = ++st.seq, { sym, tf } = st, tw = isTw(sym), ref = tw ? ['TWII', '1d'] : ['BTC', '4h']; st.busy = true; q('#sn-msg').textContent = `正在抓 ${sym === 'TWII' ? '大盤' : sym}…`; q('#sn-msg').className = 'status';
     try {
-      const [a, b] = await Promise.all([bars(sym, tf), sym === 'BTC' && tf === '4h' ? null : bars('BTC', '4h')]);
+      const same = sym === ref[0] && tf === ref[1], [a, b, nm] = await Promise.all([bars(sym, tf), same ? null : bars(...ref).catch((e) => { if (!tw) throw e; }), tw ? twNames() : null]);
       if (my !== st.seq) return;
-      const now = Date.now(), done = (x, w) => x.filter((k) => k[0] + w <= now), B = done(a.B, MS[tf]), C = done((b || a).B, MS['4h']);
-      if (B.length < 260 || C.length < 200) throw new Error(`${sym} 的 K 線太少，還不能推演`);
-      const e = ema(C, 200);
-      st.d = { sym, tf, src: a.src, B, live: a.B.at(-1)[4], btc: C.map((k, i) => [k[0] + MS['4h'], k[4] > e[i] ? 0 : 1]), ...run(B) };
-      st.at = now; st.back = 0; st.recent = [sym, ...st.recent.filter((x) => x !== sym)].slice(0, 4); save(); shell(); view();
+      const now = Date.now(), done = (x, w) => x.filter((k) => endOf(k[0], w, tw) + (tw ? 15e5 : 0) <= now), B = done(a.B, tf), C = done((same ? a : b)?.B || [], ref[1]); // 台股資料晚 20 分鐘，收盤多等 25 分鐘
+      if (B.length < 260 || (!tw && C.length < 200)) throw new Error(`${sym} 的 K 線太少，還不能推演`);
+      const e = C.length < 200 ? [] : ema(C, 200);
+      st.d = { sym, tf, tw, name: sym === 'TWII' ? '大盤' : `${sym} ${nm?.get(sym) || ''}`.trim(), src: a.src, B, at: a.at || now, live: a.now ?? a.B.at(-1)[4], btc: e.map((v, i) => [endOf(C[i][0], ref[1], tw), C[i][4] > v ? 0 : 1]), ...run(B) };
+      st.at = now; st.back = 0; st.recent = [sym, ...st.recent.filter((x) => x !== sym)].slice(0, 8); save(); shell(); view();
     } catch (e) { if (my === st.seq) { st.at = Date.now(); q('#sn-msg').textContent = e.message; q('#sn-msg').className = 'status err'; } }
     if (my === st.seq) st.busy = false;
   }
 
   function shell() {
-    const L = [...new Set([st.sym, 'BTC', 'ETH', 'SOL', ...st.recent])], d = st.d;
-    el.innerHTML = `<form class="toolbar" id="sn-f"><input class="search" id="sn-q" placeholder="輸入幣名，例如 SOL" aria-label="幣名" autocomplete="off" autocapitalize="characters"><button class="refresh">推演</button></form>
-      <div class="chips" role="group" aria-label="幣和週期">${Object.entries(TF).map(([k, n]) => `<button type="button" class="chip" data-tf="${k}" aria-pressed="${k === st.tf}">${n}</button>`).join('')}<span class="chip-sep">幣</span>${L.map((s) => `<button type="button" class="chip" data-s="${s}" aria-pressed="${s === st.sym}">${s}</button>`).join('')}</div>
+    const tw = isTw(st.sym), L = [...new Set([st.sym, ...BASE[tw ? 'tw' : 'crypto'], ...st.recent.filter((x) => isTw(x) === tw).slice(0, 4)])], d = st.d;
+    el.innerHTML = `<form class="toolbar" id="sn-f"><input class="search" id="sn-q" placeholder="輸入 SOL、2330 或台積電" aria-label="幣名、股票代號或股名" autocomplete="off" autocapitalize="characters"><button class="refresh">推演</button></form>
+      <div class="chips" role="group" aria-label="市場、週期和標的">${[['crypto', '加密'], ['tw', '台股']].map(([k, n]) => `<button type="button" class="chip" data-m="${k}" aria-pressed="${(k === 'tw') === tw}">${n}</button>`).join('')}<span class="chip-sep"></span>${[tw ? '1d' : '4h', '1h'].map((k) => `<button type="button" class="chip" data-tf="${k}" aria-pressed="${k === st.tf}">${TF[k]}</button>`).join('')}<span class="chip-sep"></span>${L.map((s) => `<button type="button" class="chip" data-s="${s}" aria-pressed="${s === st.sym}">${s === 'TWII' ? '大盤' : s}</button>`).join('')}</div>
       <div class="status" id="sn-msg" role="status"></div>
       ${d ? `<section class="panel"><div class="sn-head"><h3 id="sn-t"></h3><button type="button" class="chip" id="sn-smc" aria-pressed="${st.smc}">SMC</button></div><div id="sn-cv"></div>
       <label class="sn-back"><span id="sn-bt"></span><input type="range" id="sn-b" min="0" max="${Math.min(KEEP, d.B.length - 250)}" value="0"></label><p id="sn-after" class="sn-after" hidden></p><p id="sn-now" class="sn-now"></p>
@@ -52,16 +68,16 @@ export function createScenTab({ el }) {
       <details class="guide"><summary>這些規則哪裡來的</summary>
       <p class="small muted">外部結構是大的高低點（前後約 50 根），內部結構是裡面的小高低點（約 5 根）。只看收盤，影線穿過不算。收盤越過前一個轉折是 BOS，方向反過來是 CHoCH。</p>
       <p class="small muted">FVG 是三根 K 中間的缺口，訂單塊是急漲或急跌前最後一根反向 K。回來守住就還有效；收盤穿過就失效，支撐變壓力、壓力變支撐。這是 SMC 和 ICT 的講法，內外部分層的想法跟 ICT 的老師 Larry Williams 的短、中、長期高低點一樣。CRT 是掃過前一根的高低點又收回，看另一邊。長影線、吞噬、包在前一根裡面是裸 K。</p>
-      <p class="small muted">前 50 大幣的回測（含已下架，4 小時線 2017 年起、1 小時線 2020 年起）：碰到這些區域約 75% 守住、25% 失效。但守住就做多、失效就做空，扣手續費後 4 小時線每單約虧 0.03～0.07R，1 小時線約虧 0.10～0.16R，跟隨便進場差不多（R 是一次願意虧的錢）。所以這頁用來看走到哪一關、錯了在哪裡停損，不能當勝率。每一單都要放停損。</p></details>` : ''}`;
+      <p class="small muted">${d.tw ? '台股成交額前 100 名的日線回測（2008 年起，沒有含下市股，1 小時線沒測）：碰到這些區域約 70% 守住、30% 失效。但守住就做多、失效就做空，扣成本後每單約虧 0.09～0.15R，跟隨便進場差不多（R 是一次願意虧的錢）。所以這頁用來看走到哪一關、錯了在哪裡停損，不能當勝率。</p><p class="small muted">走空那邊，不能放空的股票就當成手上持股該出場的位置。台股有漲跌停和跳空，停損可能成交在更差的價。K 線沒有還原除權息，除息缺口不是真的 FVG。' : `前 50 大幣的回測（含已下架，4 小時線 2017 年起、1 小時線 2020 年起）：碰到這些區域約 75% 守住、25% 失效。但守住就做多、失效就做空，扣手續費後 4 小時線每單約虧 0.03～0.07R，1 小時線約虧 0.10～0.16R，跟隨便進場差不多（R 是一次願意虧的錢）。所以這頁用來看走到哪一關、錯了在哪裡停損，不能當勝率。每一單都要放停損。`}</p></details>` : ''}`;
   }
 
   // 第 n 根收盤後看到的樣子；倒回時後面的 K 線只拿來對答案
   function view() {
-    const d = st.d; if (!d) return; const N = d.B.length, n = N - st.back, q0 = d.snap[n - 1], now = st.back ? d.B[n - 1][4] : d.live, end = d.B[n - 1][0] + MS[d.tf], { E, I } = q0;
+    const d = st.d; if (!d) return; const N = d.B.length, n = N - st.back, q0 = d.snap[n - 1], now = st.back ? d.B[n - 1][4] : d.live, end = endOf(d.B[n - 1][0], d.tf, d.tw), { E, I } = q0, when = d.tf === '1d' ? tm(end).split(' ')[0] : tm(end); twPx = d.tw ? twFmt(d.sym) : null;
     const S = [story(q0, 1), story(q0, -1)], w = d.btc.filter((x) => x[0] <= end).at(-1)?.[1], dir = (t) => (t > 0 ? '多' : t < 0 ? '空' : '還沒成形');
-    q('#sn-t').textContent = `${d.sym} ${px(now)}`;
-    q('#sn-msg').textContent = `${d.src}　${tm(st.back ? end : st.at)}${w == null ? '' : `　比特幣在 200 均線${w ? '下' : '上'}`}`;
-    q('#sn-bt').textContent = st.back ? `倒回 ${st.back} 根（${tm(end)}）` : '往右拉，倒回以前看後來走哪條';
+    q('#sn-t').textContent = `${d.name} ${px(now)}`;
+    q('#sn-msg').textContent = `${d.src}　${st.back ? when : tm(d.at)}${w == null ? '' : `　${d.tw ? '大盤在 200 日線' : '比特幣在 200 均線'}${w ? '下' : '上'}`}`;
+    q('#sn-bt').textContent = st.back ? `倒回 ${st.back} 根（${when}）` : '往右拉，倒回以前看後來走哪條';
     q('#sn-cv').innerHTML = chart(d, n, q0, S, now);
     const A = q('#sn-after'), bar = q('#sn-bar'), L = lastBar(d.B, n); A.hidden = !st.back;
     if (S.some((x) => !x)) { q('#sn-now').textContent = '高低點還不夠，先不推演。'; q('#sn-two').innerHTML = ''; bar.hidden = true; A.hidden = true; return; }
@@ -117,22 +133,22 @@ export function createScenTab({ el }) {
       // 走法路徑：先回那一關，再一關一關過（過了會回踩），最後到外部高低點
       const c = `var(--${dr > 0 ? 'up' : 'down'})`, T = S[dr > 0 ? 0 : 1], pts = [[now]], z = T[0].z, near = (dr > 0 ? z.hi : -z.lo), v0 = now * dr;
       if (v0 > near + .3 * a) pts.push([(z.lo + z.hi) / 2, 1]); else pts[0][1] = 1;
-      const far = T.at(-1).p * dr - .3 * a, pk = (v) => Math.min(v + .6 * a, far) * dr; let last = -Infinity; T.slice(1, -1).forEach((x, i) => { const v = x.p * dr; if (v - last < .8 * a) { pts.at(-2)[1] += `·${i + 2}`; pts.at(-2)[0] = pk(v); return; } last = v; pts.push([pk(v), i + 2], [(v - .15 * a) * dr]); });
+      const far = T.at(-1).p * dr - .3 * a, pk = (v) => Math.min(v + .6 * a, far) * dr; let last = -Infinity; T.slice(1, -1).forEach((x, i) => { const v = x.p * dr; if (v - last < .8 * a) { pts.at(-2)[1] += `-${i + 2}`; pts.at(-2)[0] = pk(v); return; } last = v; pts.push([pk(v), i + 2], [(v - .15 * a) * dr]); });
       pts.push([T.at(-1).p, T.length]);
       const xy = pts.map(([v], i) => [x0 + (xe - x0) * (i / (pts.length - 1)), Y(v)]), [u, v] = xy.slice(-2), r = Math.atan2(v[1] - u[1], v[0] - u[0]), wing = [2.6, -2.6].map((q) => `${f(v[0] + 10 * Math.cos(r + q))} ${f(v[1] + 10 * Math.sin(r + q))}`);
       o += `<path d="M${xy.map((z) => z.map(f).join(' ')).join('L')}" fill="none" stroke="${c}" stroke-width="2.4" stroke-linejoin="round"/><path d="M${f(v[0])} ${f(v[1])}L${wing.join('L')}Z" fill="${c}"/>`;
-      pts.forEach((p, i) => { if (!p[1]) return; const y = Math.min(H - 9, Math.max(9, xy[i][1] + (i && i < pts.length - 1 ? 0 : i ? 14 * dr : -16 * dr))); o += `<circle cx="${f(xy[i][0])}" cy="${f(y)}" r="${String(p[1]).length > 1 ? 10 : 7.5}" fill="${c}"/><text x="${f(xy[i][0])}" y="${f(y + 3.8)}" text-anchor="middle" fill="var(--bg)" font-weight="700">${p[1]}</text>`; });
+      pts.forEach((p, i) => { if (!p[1]) return; const y = Math.min(H - 9, Math.max(9, xy[i][1] + (i && i < pts.length - 1 ? 0 : i ? 14 * dr : -16 * dr))); o += `<ellipse cx="${f(xy[i][0])}" cy="${f(y)}" rx="${7.5 + 3 * (String(p[1]).length - 1)}" ry="7.5" fill="${c}"/><text x="${f(xy[i][0])}" y="${f(y + 3.8)}" text-anchor="middle" fill="var(--bg)" font-weight="700">${p[1]}</text>`; });
     }
     o += `<circle cx="${x0}" cy="${f(Y(now))}" r="4" fill="var(--fg)"/>`; tags.push([now, 'var(--muted)', 'var(--bg)']);
     const uniq = tags.reverse().filter((t, i) => tags.findIndex((u) => u[0] === t[0]) === i).sort((a, b) => b[0] - a[0]); let last = -99; const T = uniq.map((t) => { last = Math.max(Y(t[0]) - 8, last + 17, 0); return [last, ...t]; }), over = T.length ? T.at(-1)[0] + 17 - H : 0;
     if (over > 0) for (let i = T.length - 1, lim = H - 17; i >= 0; i--, lim -= 17) T[i][0] = Math.min(T[i][0], lim);
     o += T.map(([y, v, bg, fg]) => `<rect x="${W - ax + 1}" y="${f(y)}" width="${ax - 1}" height="16" rx="2" fill="${bg}"/><text x="${W - 4}" y="${f(y + 12)}" text-anchor="end" fill="${fg}" class="num">${px(v)}</text>`).join('');
-    return `<svg class="sn-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.sym)} ${TF[d.tf]}走勢，綠線是走多要過的關，紅線是走空要過的關">${o}</svg>`;
+    return `<svg class="sn-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(d.name)} ${TF[d.tf]}走勢，綠線是走多要過的關，紅線是走空要過的關">${o}</svg>`;
   }
 
-  const go = (o) => { Object.assign(st, o); shell(); if (st.d && (st.d.sym !== st.sym || st.d.tf !== st.tf)) { st.d = null; shell(); } load(); };
-  el.addEventListener('submit', (e) => { e.preventDefault(); const s = norm(q('#sn-q').value.trim()) || st.sym; if (!/^[A-Z0-9]{1,24}$/.test(s)) { q('#sn-msg').textContent = '幣名只能用英文和數字'; q('#sn-msg').className = 'status err'; return; } go({ sym: s }); });
-  el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const { s, tf } = b.dataset; if (s) go({ sym: s }); else if (tf) go({ tf }); else if (b.id === 'sn-smc') { st.smc = !st.smc; b.setAttribute('aria-pressed', String(st.smc)); save(); view(); } });
+  const go = (o) => { Object.assign(st, o); st.tf = tfFor(st.sym, st.tf); shell(); if (st.d && (st.d.sym !== st.sym || st.d.tf !== st.tf)) { st.d = null; shell(); } load(); };
+  el.addEventListener('submit', async (e) => { e.preventDefault(); const t = q('#sn-q').value.trim(), s = (/[^\x00-\x7f]/.test(t) ? await findTw(t) : norm(t) || st.sym) || ''; if (!/^[A-Z0-9]{1,24}$/.test(s)) { q('#sn-msg').textContent = `找不到「${t}」，改用代號試試`; q('#sn-msg').className = 'status err'; return; } go({ sym: s }); });
+  el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; const { s, tf, m } = b.dataset; if (m) { if ((m === 'tw') !== isTw(st.sym)) go({ sym: st.recent.find((x) => isTw(x) === (m === 'tw')) || BASE[m][0] }); } else if (s) go({ sym: s }); else if (tf) go({ tf }); else if (b.id === 'sn-smc') { st.smc = !st.smc; b.setAttribute('aria-pressed', String(st.smc)); save(); view(); } });
   el.addEventListener('input', (e) => { if (e.target.id === 'sn-b') { st.back = +e.target.value; view(); } });
   window.addEventListener('resize', () => { if (!el.hidden && st.d) view(); });
   return { open() { if (!el.firstChild) shell(); if (st.busy) return; if (Date.now() - st.at > 6e4 && !st.back) load(); else if (st.d) view(); }, load };

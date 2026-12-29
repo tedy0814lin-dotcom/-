@@ -21,3 +21,14 @@ assert.deepEqual(lastBar([[0, 100, 110, 90, 105], [1, 95, 97, 85, 96]], 2).map((
 assert.deepEqual(lastBar([[0, 100, 110, 90, 105], [1, 104, 106, 95, 100]], 2).map((x) => x.k), ['inside']);
 assert.equal(track(B.slice(0, 3), 5).s.length, 3);
 console.log('scen.test.mjs OK');
+// 台股：收盤時間、代號、資料整理
+import { isTw, endOf } from '../lib/scen.js';
+import { yahoo, finmind } from '../functions/api/twk.js';
+const u = (s) => Date.parse(s);
+assert.ok(['2330', '0050', '00631L', '006208', 'TWII'].every(isTw)); assert.ok(!['BTC', '1000PEPE', '1INCH', '4', 'SKYAI'].some(isTw));
+assert.equal(endOf(u('2026-12-28T01:00Z'), '1d', true), u('2026-12-28T05:30Z')); assert.equal(endOf(u('2026-12-28T05:00Z'), '1h', true), u('2026-12-28T05:30Z')); assert.equal(endOf(u('2026-12-28T02:00Z'), '1h', true), u('2026-12-28T03:00Z')); assert.equal(endOf(0, '4h'), MS['4h']);
+const Y = (ts, c) => ({ chart: { result: [{ meta: { regularMarketPrice: 9, regularMarketTime: 5 }, timestamp: ts.map((x) => u(x) / 1e3), indicators: { quote: [{ open: c, high: c, low: c, close: c }] } }] } });
+assert.deepEqual(yahoo(Y(['2026-12-29T01:00Z', '2026-12-29T02:00Z', '2026-12-29T03:45Z'], [1, null, 3]), '1h').bars, [[u('2026-12-29T01:00Z'), 1, 1, 1, 1]]);
+assert.deepEqual(yahoo(Y(['2026-12-28T01:00Z', '2026-12-29T01:00Z', '2026-12-29T05:30Z'], [1, 2, 3]), '1d').bars.map((b) => b[4]), [1, 3]);
+assert.equal(finmind({ data: [['2025-06-10', 188], ['2025-06-18', 47], ['2025-06-19', 48]].map(([date, c]) => ({ date, open: c, max: c, min: c, close: c })) }).bars.length, 2);
+console.log('scen.test.mjs 台股 OK');
